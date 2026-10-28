@@ -1,0 +1,7 @@
+# Pinned tool versions. scripts/check_env.sh verifies these; change them only by PR.
+# key=value, one per line.
+IIC_OSIC_TOOLS_IMAGE=hpretl/iic-osic-tools:2026.10
+VIVADO_VERSION=2025.1
+AMD_PLUGIN=amd-ross-agentic-ai-assistant
+AMD_PLUGIN_VERSION=2026.10.1
+AMD_MCP_SERVER_VERSION=2026.9.1

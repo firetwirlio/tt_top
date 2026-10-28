@@ -1,0 +1,274 @@
+# Register map v1 for the ttsky26d-psu core. Source of truth for every generated view:
+#   rtl/regmap/gen/regmap_pkg.vhd, regmap.h, regmap.py, regmap.md   (make regmap)
+# Generated files are never edited by hand. Spec: docs/architecture.md "Register map v1".
+#
+# Frame: 24-bit SPI, mode 0, MSB first: [23] R/W, [22:16] address, [15:0] data.
+#
+# Field keys: name, lsb, width, access (ro | rw | wo | w1c), reset, desc, tbd (optional).
+# Register keys: name, addr, desc, shadow (applied at the PWM period boundary),
+#                locked (writes ignored while enabled unless LOCK holds the unlock key), fields.
+#
+# Bit positions, reset values and the widths architecture.md leaves open are proposals
+# for the 10-29 spec freeze. Every such choice carries a `tbd` note. Widths may still
+# change from the Python model / HIL results before the 11-14 RTL freeze.
+
+version: 1
+data_width: 16
+addr_width: 7
+unlock_key: 0xA5C3
+unlock_key_tbd: "Key value proposed at bootstrap; confirm at the 10-29 freeze"
+
+registers:
+  - name: ID
+    addr: 0x00
+    desc: Chip and version identification
+    fields:
+      - {name: version, lsb: 0, width: 8, access: ro, reset: 0x01, desc: Register map / RTL version}
+      - {name: chip, lsb: 8, width: 8, access: ro, reset: 0x26, desc: Chip ID, tbd: "0x26 (SKY26) proposed"}
+
+  - name: SCRATCH
+    addr: 0x01
+    desc: Link test register; reads back what was written
+    fields:
+      - {name: value, lsb: 0, width: 16, access: rw, reset: 0x0000, desc: Scratch value}
+
+  - name: CTRL
+    addr: 0x02
+    desc: Global control
+    fields:
+      - {name: enable, lsb: 0, width: 1, access: rw, reset: 0, desc: Enable gate drive (needs the LOCK unlock sequence)}
+      - {name: mode_force, lsb: 1, width: 2, access: rw, reset: 0, desc: "0 auto, 1 buck, 2 buck-boost, 3 boost"}
+      - {name: loop_en, lsb: 3, width: 1, access: rw, reset: 0, desc: "1 closed loop (CV/CC), 0 open loop from DUTY_BUCK / DUTY_BOOST"}
+      - {name: adc_sel, lsb: 4, width: 1, access: rw, reset: 0, desc: "Loop feedback source: 0 on-chip SAR, 1 external ADC"}
+      - {name: dither_en, lsb: 5, width: 1, access: rw, reset: 1, desc: Enable 4-bit DPWM dither, tbd: "Reset 1 proposed (dither is required at 8-bit SAR)"}
+      - {name: puf_en, lsb: 6, width: 1, access: rw, reset: 0, desc: Enable PUF ring oscillators}
+
+  - name: STATUS
+    addr: 0x03
+    desc: Faults (sticky, write 1 to clear) and live state
+    fields:
+      - {name: fault_ocp, lsb: 0, width: 1, access: w1c, reset: 0, desc: Over-current (ocp_n pin or OCP_LIM)}
+      - {name: fault_ovp, lsb: 1, width: 1, access: w1c, reset: 0, desc: Over-voltage (OVP_LIM)}
+      - {name: fault_uvp, lsb: 2, width: 1, access: w1c, reset: 0, desc: Under-voltage (UVP_LIM)}
+      - {name: fault_wdog, lsb: 3, width: 1, access: w1c, reset: 0, desc: Max-on-time watchdog}
+      - {name: fault_kill, lsb: 4, width: 1, access: w1c, reset: 0, desc: hw_kill_n asserted}
+      - {name: mode_cur, lsb: 5, width: 2, access: ro, reset: 0, desc: "Current mode: 1 buck, 2 buck-boost, 3 boost"}
+      - {name: cc_active, lsb: 7, width: 1, access: ro, reset: 0, desc: CC loop is selected by min-select}
+      - {name: ss_done, lsb: 8, width: 1, access: ro, reset: 0, desc: Soft-start finished}
+      - {name: adc_valid, lsb: 9, width: 1, access: ro, reset: 0, desc: Selected ADC has produced a valid reading}
+
+  - name: LOCK
+    addr: 0x04
+    desc: Write the unlock key to allow enable and locked-register writes
+    fields:
+      - {name: key, lsb: 0, width: 16, access: wo, reset: 0x0000, desc: Unlock key (see unlock_key)}
+
+  - name: PWM_PERIOD
+    addr: 0x08
+    desc: PWM period
+    shadow: true
+    fields:
+      - {name: period, lsb: 0, width: 10, access: rw, reset: 250, desc: Period in clk counts (250 = 200 kHz at 50 MHz)}
+
+  - name: DUTY_BUCK
+    addr: 0x09
+    desc: Open-loop buck-leg duty
+    shadow: true
+    fields:
+      - {name: dither, lsb: 0, width: 4, access: rw, reset: 0, desc: Fractional duty (dither)}
+      - {name: integer, lsb: 4, width: 10, access: rw, reset: 0, desc: Integer duty in clk counts}
+
+  - name: DUTY_BOOST
+    addr: 0x0A
+    desc: Open-loop boost-leg duty
+    shadow: true
+    fields:
+      - {name: dither, lsb: 0, width: 4, access: rw, reset: 0, desc: Fractional duty (dither)}
+      - {name: integer, lsb: 4, width: 10, access: rw, reset: 0, desc: Integer duty in clk counts}
+
+  - name: DEADTIME
+    addr: 0x0B
+    desc: Dead time between HS and LS of a leg
+    shadow: true
+    locked: true
+    fields:
+      - {name: rise, lsb: 0, width: 5, access: rw, reset: 5, desc: Rising-edge dead time in clk (20 ns steps), tbd: "Reset 5 (100 ns) proposed"}
+      - {name: fall, lsb: 5, width: 5, access: rw, reset: 5, desc: Falling-edge dead time in clk (20 ns steps), tbd: "Reset 5 (100 ns) proposed"}
+
+  - name: MODE_HYST
+    addr: 0x0C
+    desc: Mode FSM duty thresholds with hysteresis
+    fields:
+      - {name: buck_bb, lsb: 0, width: 8, access: rw, reset: 0, desc: Buck to buck-boost threshold, tbd: "Units and reset from the Python model"}
+      - {name: bb_boost, lsb: 8, width: 8, access: rw, reset: 0, desc: Buck-boost to boost threshold, tbd: "Units and reset from the Python model"}
+
+  - name: WDOG_MAX
+    addr: 0x0D
+    desc: Max-on-time watchdog limit per gate
+    locked: true
+    fields:
+      - {name: max_on, lsb: 0, width: 12, access: rw, reset: 0xFFF, desc: Max gate high time in clk counts, tbd: "Width 12 proposed (> one 10-bit period)"}
+
+  - name: VSET
+    addr: 0x10
+    desc: CV target
+    fields:
+      - {name: code, lsb: 0, width: 12, access: rw, reset: 0, desc: Vout target as a 12-bit ADC code, tbd: "Codes normalized to 12 bits (SAR left-aligned) proposed"}
+
+  - name: ISET
+    addr: 0x11
+    desc: CC limit (firmware also lowers it for the PD input limit)
+    fields:
+      - {name: code, lsb: 0, width: 12, access: rw, reset: 0, desc: Iout limit as a 12-bit ADC code, tbd: "Codes normalized to 12 bits proposed"}
+
+  - name: KP_V
+    addr: 0x12
+    desc: CV proportional gain
+    fields:
+      - {name: gain, lsb: 0, width: 8, access: rw, reset: 0, desc: Fixed-point gain, tbd: "Width and format from the Python model"}
+
+  - name: KI_V
+    addr: 0x13
+    desc: CV integral gain
+    fields:
+      - {name: gain, lsb: 0, width: 8, access: rw, reset: 0, desc: Fixed-point gain, tbd: "Width and format from the Python model"}
+
+  - name: KP_I
+    addr: 0x14
+    desc: CC proportional gain
+    fields:
+      - {name: gain, lsb: 0, width: 8, access: rw, reset: 0, desc: Fixed-point gain, tbd: "Width and format from the Python model"}
+
+  - name: KI_I
+    addr: 0x15
+    desc: CC integral gain
+    fields:
+      - {name: gain, lsb: 0, width: 8, access: rw, reset: 0, desc: Fixed-point gain, tbd: "Width and format from the Python model"}
+
+  - name: GAIN_BOOST
+    addr: 0x16
+    desc: Gain set select / scale for boost mode (gain scheduling)
+    fields:
+      - {name: scale, lsb: 0, width: 8, access: rw, reset: 0, desc: Boost-mode gain scale, tbd: "Encoding from the Python model"}
+
+  - name: INT_LIMIT
+    addr: 0x17
+    desc: Integrator anti-windup clamp
+    fields:
+      - {name: limit, lsb: 0, width: 12, access: rw, reset: 0, desc: Integrator clamp, tbd: "Width from the Python model"}
+
+  - name: SS_RATE
+    addr: 0x18
+    desc: Soft-start ramp step
+    fields:
+      - {name: step, lsb: 0, width: 8, access: rw, reset: 1, desc: Setpoint step per PWM period, tbd: "Units from the Python model"}
+
+  - name: OVP_LIM
+    addr: 0x19
+    desc: Over-voltage limit
+    fields:
+      - {name: code, lsb: 0, width: 12, access: rw, reset: 0xFFF, desc: Vout limit as a 12-bit ADC code}
+
+  - name: UVP_LIM
+    addr: 0x1A
+    desc: Under-voltage limit
+    fields:
+      - {name: code, lsb: 0, width: 12, access: rw, reset: 0x000, desc: Vout floor as a 12-bit ADC code}
+
+  - name: OCP_LIM
+    addr: 0x1B
+    desc: Digital over-current limit
+    fields:
+      - {name: code, lsb: 0, width: 12, access: rw, reset: 0xFFF, desc: Iout limit as a 12-bit ADC code}
+
+  - name: ADC_CFG
+    addr: 0x1C
+    desc: ADC sequencing
+    fields:
+      - {name: sample_point, lsb: 0, width: 10, access: rw, reset: 125, desc: SAR start strobe position in the PWM period (clk counts), tbd: "Reset mid-period proposed"}
+      - {name: sar_div, lsb: 10, width: 4, access: rw, reset: 0, desc: SAR clock divider, tbd: "Depends on TBD-1029 (SAR self-timed or clocked)"}
+      - {name: ch_en, lsb: 14, width: 2, access: rw, reset: 3, desc: "Channel enables: bit 0 Vout, bit 1 Iout"}
+
+  - name: ADC_V
+    addr: 0x1D
+    desc: Vout code closing the loop (selected by CTRL.adc_sel)
+    fields:
+      - {name: code, lsb: 0, width: 12, access: ro, reset: 0, desc: Vout code}
+
+  - name: ADC_I
+    addr: 0x1E
+    desc: Iout code closing the loop (selected by CTRL.adc_sel)
+    fields:
+      - {name: code, lsb: 0, width: 12, access: ro, reset: 0, desc: Iout code}
+
+  - name: SAR_V
+    addr: 0x1F
+    desc: Latest on-chip SAR code, channel 0 (Vout)
+    fields:
+      - {name: code, lsb: 0, width: 8, access: ro, reset: 0, desc: SAR code, tbd: "8 bits for tt06-sar; 12 if the JKU SAR is picked"}
+
+  - name: SAR_I
+    addr: 0x20
+    desc: Latest on-chip SAR code, channel 1 (Iout)
+    fields:
+      - {name: code, lsb: 0, width: 8, access: ro, reset: 0, desc: SAR code, tbd: "8 bits for tt06-sar; 12 if the JKU SAR is picked"}
+
+  - name: EXT_V
+    addr: 0x21
+    desc: Latest external ADC code, Vout
+    fields:
+      - {name: code, lsb: 0, width: 12, access: ro, reset: 0, desc: External ADC code}
+
+  - name: EXT_I
+    addr: 0x22
+    desc: Latest external ADC code, Iout
+    fields:
+      - {name: code, lsb: 0, width: 12, access: ro, reset: 0, desc: External ADC code}
+
+  - name: DUTY_ACT
+    addr: 0x23
+    desc: Duty currently applied
+    fields:
+      - {name: dither, lsb: 0, width: 4, access: ro, reset: 0, desc: Fractional duty}
+      - {name: integer, lsb: 4, width: 10, access: ro, reset: 0, desc: Integer duty in clk counts}
+
+  - name: RAW_IN
+    addr: 0x24
+    desc: Synchronized raw input pins
+    fields:
+      - {name: ext_cmp, lsb: 0, width: 1, access: ro, reset: 0, desc: "ui[5]"}
+      - {name: ocp_n, lsb: 1, width: 1, access: ro, reset: 0, desc: "ui[4]"}
+      - {name: hw_kill_n, lsb: 2, width: 1, access: ro, reset: 0, desc: "ui[6]"}
+      - {name: test_mode, lsb: 3, width: 1, access: ro, reset: 0, desc: "ui[7]"}
+
+  - name: PUF_CTRL
+    addr: 0x28
+    desc: PUF measurement control
+    fields:
+      - {name: start, lsb: 0, width: 1, access: rw, reset: 0, desc: Start a measurement (self-clearing), tbd: "Self-clearing behaviour proposed"}
+      - {name: pair_sel, lsb: 1, width: 5, access: rw, reset: 0, desc: Ring-oscillator pair select, tbd: "Pair count set by the PUF area budget"}
+      - {name: gate_time, lsb: 6, width: 4, access: rw, reset: 0, desc: Counting window (log2 clk), tbd: "Encoding proposed"}
+
+  - name: PUF_CNT_A
+    addr: 0x29
+    desc: PUF counter A
+    fields:
+      - {name: count, lsb: 0, width: 16, access: ro, reset: 0, desc: Oscillator A count}
+
+  - name: PUF_CNT_B
+    addr: 0x2A
+    desc: PUF counter B
+    fields:
+      - {name: count, lsb: 0, width: 16, access: ro, reset: 0, desc: Oscillator B count}
+
+  - name: PUF_RESP
+    addr: 0x2B
+    desc: PUF response bits
+    fields:
+      - {name: resp, lsb: 0, width: 16, access: ro, reset: 0, desc: Response bits}
+
+  - name: DBG_MUX
+    addr: 0x30
+    desc: Debug mux select for uio[7:1]
+    fields:
+      - {name: sel, lsb: 0, width: 4, access: rw, reset: 0, desc: Debug select, tbd: "Width proposed"}

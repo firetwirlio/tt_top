@@ -8,13 +8,14 @@ SHELL := /bin/bash
 
 PY    ?= python3
 IMAGE := $(shell sed -n 's/^IIC_OSIC_TOOLS_IMAGE=//p' env/versions.txt)
+PDK   := $(shell sed -n 's/^PDK=//p' env/versions.txt)
 
-# EDA steps run in the pinned container. USE_CONTAINER=0 uses host tools instead
-# (only GHDL/Python are needed for what exists so far).
-USE_CONTAINER ?= 0
+# EDA steps run in the pinned container (the image's default PDK is not sky130, so PDK is
+# passed in). USE_CONTAINER=0 uses host tools for lint (host GHDL, Python).
+USE_CONTAINER ?= 1
 ifeq ($(USE_CONTAINER),1)
-CTR := docker run --rm -u $(shell id -u):$(shell id -g) -v $(CURDIR):/foss/designs/ttsky26d-psu \
-       -w /foss/designs/ttsky26d-psu $(IMAGE) --skip
+CTR := docker run --rm -u $(shell id -u):$(shell id -g) -e PDK=$(PDK) \
+       -v $(CURDIR):/foss/designs/ttsky26d-psu -w /foss/designs/ttsky26d-psu $(IMAGE) --skip
 else
 CTR :=
 endif
@@ -30,8 +31,9 @@ help: ## List targets
 setup: ## Submodules, git hooks, environment check
 	scripts/setup.sh
 
-check-env: ## Verify tool versions against env/versions.txt
+check-env: ## Verify tool versions against env/versions.txt (host + container)
 	scripts/check_env.sh
+	$(CTR) scripts/check_env.sh --container
 
 lint: ## VHDL analyze (GHDL), SV parse, Python/shell/Tcl syntax
 	$(CTR) scripts/lint.sh

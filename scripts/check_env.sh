@@ -113,7 +113,15 @@ check_container() {
     for t in magic klayout netgen ngspice xschem ghdl yosys iverilog verilator openroad; do
         need_cmd "$t"
     done
-    if [ -n "${PDK_ROOT:-}" ] && [ -d "$PDK_ROOT/${PDK:-sky130A}" ]; then pass "PDK at $PDK_ROOT/${PDK:-sky130A}"; else fail "PDK_ROOT/PDK not set or missing"; fi
+    local pdk
+    pdk="$(pin PDK)"
+    if [ "${PDK:-}" != "$pdk" ]; then
+        fail "PDK is '${PDK:-unset}', pinned $pdk (the image defaults to another PDK; pass -e PDK=$pdk)"
+    elif [ -n "${PDK_ROOT:-}" ] && [ -d "$PDK_ROOT/$pdk" ]; then
+        pass "PDK $pdk at $PDK_ROOT/$pdk"
+    else
+        fail "PDK_ROOT not set or $pdk missing under it"
+    fi
 }
 
 case "$MODE" in

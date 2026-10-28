@@ -1,0 +1,31 @@
+# Contract: <block> (machine-readable copy of <block>.md; keep both in step).
+# The runner ignores files named TEMPLATE*. Every REQ id below needs a sim point in
+# verif/simpoints.yaml, and each sim point's checks must be named after its REQ ids.
+block: <block>
+status: draft            # draft | approved
+approved_by: null        # Blake | Calvin
+approved_date: null      # YYYY-MM-DD
+sources:
+  - docs/plan/plan-revA.md#<section>
+  - docs/architecture.md#<section>
+
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async-assert sync-release}
+  latency_cycles: null
+  ports:
+    - {name: clk, dir: in, width: 1, desc: TT clock}
+    - {name: rst_n, dir: in, width: 1, desc: Reset, active low}
+    - {name: <port>, dir: <in|out>, width: <n>, desc: <...>}
+  regmap_fields: []      # e.g. [CTRL.enable, DEADTIME.rise]
+
+requirements:
+  - id: REQ-template-01
+    text: When <condition>, <output> shall <behaviour> within <n> cycles.
+    limits: {max_cycles: <n>}
+  - id: REQ-template-02
+    text: <...>
+    limits: {}
+
+out_of_scope:
+  - <what the block explicitly does not do>

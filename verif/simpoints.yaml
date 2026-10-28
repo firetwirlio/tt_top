@@ -63,3 +63,14 @@ simpoints:
     inputs: ["docs/decisions/*", "scripts/decisions_log.py"]
     set: quick
     owner: both
+
+  - id: hil.model.selftest
+    block: model
+    req_ids: []
+    tool: python
+    command: python3 hil/model/tests/test_model.py
+    limits: {min_checks: 11}
+    runtime_est: 5s
+    inputs: ["hil/model/psumodel/*", "hil/model/tests/*"]
+    set: quick
+    owner: blake

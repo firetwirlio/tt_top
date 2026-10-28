@@ -1,0 +1,38 @@
+block: dpwm
+status: draft
+approved_by: null
+approved_date: null
+sources:
+  - docs/plan/plan-revA.md#in-silicon-due-11-25
+  - hil/model/psumodel/dpwm.py
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async-assert sync-release}
+  latency_cycles: 1
+  ports:
+    - {name: period, dir: in, width: 10}
+    - {name: d1, dir: in, width: 14}
+    - {name: d2, dir: in, width: 14}
+    - {name: dt_rise, dir: in, width: 5}
+    - {name: dt_fall, dir: in, width: 5}
+    - {name: dither_en, dir: in, width: 1}
+    - {name: sample_point, dir: in, width: 10}
+    - {name: pwm_q, dir: out, width: 4}
+    - {name: period_end, dir: out, width: 1}
+    - {name: sample_strobe, dir: out, width: 1}
+    - {name: period_index, dir: out, width: 4}
+  regmap_fields: [PWM_PERIOD.period, DUTY_BUCK, DUTY_BOOST, DEADTIME.rise, DEADTIME.fall, CTRL.dither_en, ADC_CFG.sample_point]
+requirements:
+  - {id: REQ-dpwm-01, text: "period length and period_end", limits: {errors: 0}}
+  - {id: REQ-dpwm-02, text: "on-times per the leg rule at corner duties", limits: {tolerance_clk: 0}}
+  - {id: REQ-dpwm-03, text: "active/complementary never on together", limits: {max_violations: 0}}
+  - {id: REQ-dpwm-04, text: "dither mean over 16 periods exact", limits: {}}
+  - {id: REQ-dpwm-05, text: "dither off ignores the fraction", limits: {}}
+  - {id: REQ-dpwm-06, text: "sample_strobe at sample_point", limits: {tolerance_clk: 0}}
+  - {id: REQ-dpwm-07, text: "settings apply only at period start", limits: {}}
+  - {id: REQ-dpwm-08, text: "outputs low after reset until the first period", limits: {}}
+  - {id: REQ-dpwm-09, text: "matches the Python model on 1000 random settings", limits: {mismatches: 0}}
+out_of_scope:
+  - Gate allow / interlock (gate_safety)
+  - Mode mapping (mode_fsm)
+  - Adaptive dead time, delay line

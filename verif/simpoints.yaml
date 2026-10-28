@@ -52,3 +52,14 @@ simpoints:
     inputs: ["verif/runner/*"]
     set: quick
     owner: blake
+
+  - id: env.decisions_log
+    block: decisions
+    req_ids: []
+    tool: python
+    command: python3 scripts/decisions_log.py --check
+    limits: {exit_only: true}
+    runtime_est: 5s
+    inputs: ["docs/decisions/*", "scripts/decisions_log.py"]
+    set: quick
+    owner: both

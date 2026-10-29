@@ -8,14 +8,15 @@
 -- (direction from the sign of iL). When a leg is off and iL reaches zero it stays at zero
 -- until a diode is forward biased (discontinuous conduction), so iL never chatters.
 --
--- Pipeline: q register -> node voltages + R products -> sums -> k products -> accumulate.
--- q sampled on edge k changes the state at edge k+4 (contract latency), and the derivative
--- uses the state from 3 clocks earlier. That delay adds a
--- negative damping of about w0^2 * 60 ns / 2 (~30 s^-1 at the 4.9 kHz LC resonance), small
--- next to the inductor and load damping. check_plant.py measures the total error against
--- the exact model.
+-- Timing: the gate-derived terms go through a 3-register pipeline, so q sampled on edge k
+-- changes the state at edge k+4 (contract latency). The L-C coupling (vC in the inductor
+-- voltage, iL in the cap current) uses the present state every clock: one multiply per
+-- state in the feedback path. A delayed coupling pumps energy into the LC resonance; plain
+-- forward Euler only adds w0^2 * dt / 2 (~10 s^-1), far below the circuit's own damping.
+-- The damping terms (r_l * iL and the load current) are pipelined; their few-clock delay
+-- doesn't add energy. il, vc, iout and vout all describe the same clock.
 --
--- Scaling of every port is in hil/plant_rtl/plant_codes.py.
+-- Scaling of every port is in docs/ai/contract-drafts/hil_plant.md.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -61,6 +62,20 @@ architecture rtl of buckboost_plant is
         return resize(x, w);
     end function;
 
+    -- Gate-derived terms of one clock, for both diode directions (p: iL > 0, n: iL < 0).
+    -- The inductor voltage is va - vb - (conn ? vC : 0) - r_l * iL; the cap gets iL when
+    -- conn = 1.
+    type leg_terms is record
+        va_p, va_n : signed(27 downto 0);   -- node A
+        vb_p, vb_n : signed(27 downto 0);   -- node B, excluding the vC term
+        conn_p     : std_logic;             -- node B on the cap (Q4 or its diode)
+        conn_n     : std_logic;
+        dead       : std_logic;             -- a leg is in a diode state
+    end record;
+    constant TERMS_ZERO : leg_terms := ((others => '0'), (others => '0'), (others => '0'),
+                                        (others => '0'), '0', '0', '0');
+    type terms_pipe is array (1 to 3) of leg_terms;
+
     -- State range: +-(2^46 - 1), so bits 46..20 are the 27-bit outputs without overflow.
     constant ST_MAX : signed(48 downto 0) := shift_left(to_signed(1, 49), 46) - 1;
     constant ST_MIN : signed(48 downto 0) := -ST_MAX;
@@ -68,119 +83,126 @@ architecture rtl of buckboost_plant is
     signal il_st, vc_st : acc := (others => '0');
     signal il_w, vc_w   : word;
 
-    -- stage 1
-    signal q0                : std_logic_vector(4 downto 1) := (others => '0');
-    -- stage 2
-    signal vab_p, vab_n      : word := (others => '0');  -- vA - vB, iL > 0 / iL < 0 diodes
-    signal conn_p, conn_n    : std_logic := '0';         -- inductor feeds the cap
-    signal dead1             : std_logic := '0';         -- a leg is in a diode state
-    signal pr_vr, pr_g       : signed(44 downto 0) := (others => '0');
-    signal il1               : word := (others => '0');
-    signal vc_pos1           : std_logic := '0';
-    -- stage 3
-    signal vl_p, vl_n        : word := (others => '0');
-    signal ic_p, ic_n, io2   : word := (others => '0');
-    signal dead2             : std_logic := '0';
-    signal neg2              : std_logic := '0';
-    -- stage 4
-    signal pr_il_p, pr_il_n  : signed(44 downto 0) := (others => '0');
-    signal pr_vc_p, pr_vc_n  : signed(44 downto 0) := (others => '0');
-    signal pr_esr            : signed(44 downto 0) := (others => '0');
-    signal dead3             : std_logic := '0';
-    signal io3               : word := (others => '0');
+    signal q0     : std_logic_vector(4 downto 1) := (others => '0');
+    signal terms  : terms_pipe := (others => TERMS_ZERO);
+
+    -- pipelined damping terms (from the state one and two clocks back)
+    signal pr_vr  : signed(44 downto 0) := (others => '0');
+    signal vr_d   : word := (others => '0');                -- r_l * iL, V, 2^-20
+    signal io_d   : word := (others => '0');                -- load current, A, 2^-20
+
+    -- present-clock load current and cap current (combinational, for the outputs)
+    signal io_now  : word;
+    signal ic_out  : word;
 
     signal shoot_r : std_logic_vector(1 downto 0) := (others => '0');
     signal sat_r   : std_logic := '0';
+
+    function load_current(vc_s : acc; g : signed; i_sink : signed) return word is
+        variable vc18 : signed(17 downto 0);
+        variable i    : word;
+    begin
+        vc18 := sat_to(vc_s(46 downto 28), 18);                   -- V, 2^-12
+        i := sat_to(shift_right(g * vc18, 12), 27);               -- A, 2^-20
+        if vc_s > 0 then
+            i := sat_to(resize(i, 28) + i_sink, 27);
+        end if;
+        return i;
+    end function;
 begin
     il_w <= il_st(46 downto 20);
     vc_w <= vc_st(46 downto 20);
 
+    io_now <= load_current(vc_st, g_load, i_load);
+
+    -- cap current of the present clock, with the diode direction from the present iL
+    process (all)
+        variable conn : std_logic;
+    begin
+        if il_st < 0 then
+            conn := terms(3).conn_n;
+        else
+            conn := terms(3).conn_p;
+        end if;
+        if conn = '1' then
+            ic_out <= sat_to(resize(il_w, 28) - io_now, 27);
+        else
+            ic_out <= sat_to(-resize(io_now, 28), 27);
+        end if;
+    end process;
+
+    vout <= sat_to(resize(vc_w, 28) + shift_right(esr * ic_out, 16), 27);
+    iout <= io_now;
+
     process (clk)
-        variable va_p, va_n, vb_p, vb_n : signed(27 downto 0);
-        variable vc18                   : signed(17 downto 0);
-        variable vr, irl                : word;
-        variable d_il, d_vc             : acc;
-        variable nx_il, nx_vc           : signed(48 downto 0);
-        variable use_n, hold            : boolean;
+        variable t                    : leg_terms;
+        variable vl_p, vl_n           : word;
+        variable ic_p, ic_n           : word;
+        variable pr_il_p, pr_il_n     : signed(44 downto 0);
+        variable pr_vc_p, pr_vc_n     : signed(44 downto 0);
+        variable vcc                  : signed(27 downto 0);
+        variable d_il, d_vc           : acc;
+        variable nx_il, nx_vc         : signed(48 downto 0);
+        variable use_n, hold          : boolean;
     begin
         if rising_edge(clk) then
-            -- stage 1: register gates
+            -- gate pipeline: register q, then the node terms, then two delay stages
             q0 <= q;
 
-            -- stage 2: leg node voltages (both diode directions) and the two R products
-            va_p := (others => '0');
-            va_n := (others => '0');
+            t := TERMS_ZERO;
             case std_logic_vector'(q0(1) & q0(2)) is
-                when "10"   => va_p := resize(vin, 28);  va_n := va_p;
-                when "00"   => va_p := -resize(v_d, 28); va_n := resize(vin, 28) + v_d;
+                when "10"   => t.va_p := resize(vin, 28);  t.va_n := t.va_p;
+                when "00"   => t.va_p := -resize(v_d, 28); t.va_n := resize(vin, 28) + v_d;
                 when others => null;   -- Q2 on, or shoot-through (flagged): node at ground
             end case;
-            vb_p := (others => '0');
-            vb_n := (others => '0');
-            conn_p <= '0';
-            conn_n <= '0';
             case std_logic_vector'(q0(3) & q0(4)) is
                 when "01" =>
-                    vb_p := resize(vc_w, 28); vb_n := vb_p;
-                    conn_p <= '1'; conn_n <= '1';
+                    t.conn_p := '1'; t.conn_n := '1';
                 when "00" =>
-                    vb_p := resize(vc_w, 28) + v_d; conn_p <= '1';  -- Q4 body diode
-                    vb_n := -resize(v_d, 28);                       -- Q3 body diode
+                    t.vb_p := resize(v_d, 28);  t.conn_p := '1';   -- Q4 body diode
+                    t.vb_n := -resize(v_d, 28);                    -- Q3 body diode
                 when others => null;   -- Q3 on, or shoot-through (flagged)
             end case;
-            vab_p <= sat_to(resize(va_p, 29) - vb_p, 27);
-            vab_n <= sat_to(resize(va_n, 29) - vb_n, 27);
-            dead1 <= (not q0(1) and not q0(2)) or (not q0(3) and not q0(4));
+            t.dead := (not q0(1) and not q0(2)) or (not q0(3) and not q0(4));
+            terms(1) <= t;
+            terms(2) <= terms(1);
+            terms(3) <= terms(2);
             if q0(1) = '1' and q0(2) = '1' then shoot_r(0) <= '1'; end if;
             if q0(3) = '1' and q0(4) = '1' then shoot_r(1) <= '1'; end if;
 
-            vc18 := sat_to(vc_st(46 downto 28), 18);          -- V, 2^-12
-            pr_vr <= r_l * il_w;                              -- V, 2^-36
-            pr_g <= g_load * vc18;                            -- A, 2^-32
-            il1 <= il_w;
-            vc_pos1 <= '1' when vc_st > 0 else '0';
+            -- damping terms, pipelined
+            pr_vr <= r_l * il_w;                                    -- V, 2^-36
+            vr_d <= sat_to(shift_right(pr_vr, 16), 27);
+            io_d <= io_now;
 
-            -- stage 3: inductor voltage, load current and cap currents
-            vr := sat_to(shift_right(pr_vr, 16), 27);
-            irl := sat_to(shift_right(pr_g, 12), 27);
-            vl_p <= sat_to(resize(vab_p, 28) - vr, 27);
-            vl_n <= sat_to(resize(vab_n, 28) - vr, 27);
-            if vc_pos1 = '1' then
-                irl := sat_to(resize(irl, 28) + i_load, 27);
-            end if;
-            io2 <= irl;
-            if conn_p = '1' then
-                ic_p <= sat_to(resize(il1, 28) - irl, 27);
+            -- increments from the present state and the gate terms of this clock
+            t := terms(3);
+            vcc := resize(vc_w, 28);
+            if t.conn_p = '1' then
+                vl_p := sat_to(resize(t.va_p, 30) - t.vb_p - vcc - vr_d, 27);
+                ic_p := sat_to(resize(il_w, 28) - io_d, 27);
             else
-                ic_p <= sat_to(-resize(irl, 28), 27);
+                vl_p := sat_to(resize(t.va_p, 30) - t.vb_p - vr_d, 27);
+                ic_p := sat_to(-resize(io_d, 28), 27);
             end if;
-            if conn_n = '1' then
-                ic_n <= sat_to(resize(il1, 28) - irl, 27);
+            if t.conn_n = '1' then
+                vl_n := sat_to(resize(t.va_n, 30) - t.vb_n - vcc - vr_d, 27);
+                ic_n := sat_to(resize(il_w, 28) - io_d, 27);
             else
-                ic_n <= sat_to(-resize(irl, 28), 27);
+                vl_n := sat_to(resize(t.va_n, 30) - t.vb_n - vr_d, 27);
+                ic_n := sat_to(-resize(io_d, 28), 27);
             end if;
-            dead2 <= dead1;
-            neg2 <= il1(26);
+            pr_il_p := k_l * vl_p;                                  -- 2^-44
+            pr_il_n := k_l * vl_n;
+            pr_vc_p := k_c * ic_p;
+            pr_vc_n := k_c * ic_n;
 
-            -- stage 4: increments (2^-44) and the ESR product for the output
-            pr_il_p <= k_l * vl_p;
-            pr_il_n <= k_l * vl_n;
-            pr_vc_p <= k_c * ic_p;
-            pr_vc_n <= k_c * ic_n;
-            if neg2 = '1' then
-                pr_esr <= esr * ic_n;
-            else
-                pr_esr <= esr * ic_p;
-            end if;
-            dead3 <= dead2;
-            io3 <= io2;
-
-            -- stage 5: accumulate. The diode direction is taken from the present iL.
+            -- accumulate; the diode direction is taken from the present iL
             if il_st > 0 then
                 use_n := false;
             elsif il_st < 0 then
                 use_n := true;
-            elsif dead3 = '1' then
+            elsif t.dead = '1' then
                 use_n := pr_il_p <= 0;   -- at zero: go positive only if forward biased
             else
                 use_n := false;          -- no diode in the path: both directions agree
@@ -193,10 +215,10 @@ begin
                 d_vc := resize(shift_right(pr_vc_p, 4), 48);
             end if;
             -- at zero with a diode blocking both ways: stay at zero
-            hold := dead3 = '1' and il_st = 0 and pr_il_p <= 0 and pr_il_n >= 0;
+            hold := t.dead = '1' and il_st = 0 and pr_il_p <= 0 and pr_il_n >= 0;
             nx_il := resize(il_st, 49) + d_il;
             nx_vc := resize(vc_st, 49) + d_vc;
-            if dead3 = '1' and ((il_st > 0 and nx_il < 0) or (il_st < 0 and nx_il > 0)) then
+            if t.dead = '1' and ((il_st > 0 and nx_il < 0) or (il_st < 0 and nx_il > 0)) then
                 nx_il := (others => '0');  -- diode stops the current at zero
             end if;
             if hold then
@@ -211,35 +233,13 @@ begin
                 vc_st <= resize(sat_to(nx_vc, 47), 48);
             end if;
 
-            vout <= sat_to(resize(vc_w, 28) + shift_right(pr_esr, 16), 27);
-            iout <= io3;
-
             if rst = '1' then
                 -- clear the pipeline too, so no increment from before the reset lands after it
                 q0 <= (others => '0');
-                vab_p <= (others => '0');
-                vab_n <= (others => '0');
-                conn_p <= '0';
-                conn_n <= '0';
-                dead1 <= '0';
+                terms <= (others => TERMS_ZERO);
                 pr_vr <= (others => '0');
-                pr_g <= (others => '0');
-                il1 <= (others => '0');
-                vc_pos1 <= '0';
-                vl_p <= (others => '0');
-                vl_n <= (others => '0');
-                ic_p <= (others => '0');
-                ic_n <= (others => '0');
-                io2 <= (others => '0');
-                dead2 <= '0';
-                neg2 <= '0';
-                pr_il_p <= (others => '0');
-                pr_il_n <= (others => '0');
-                pr_vc_p <= (others => '0');
-                pr_vc_n <= (others => '0');
-                pr_esr <= (others => '0');
-                dead3 <= '0';
-                io3 <= (others => '0');
+                vr_d <= (others => '0');
+                io_d <= (others => '0');
                 il_st <= (others => '0');
                 vc_st <= (others => '0');
                 shoot_r <= (others => '0');

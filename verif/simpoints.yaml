@@ -99,3 +99,15 @@ simpoints:
     inputs: ["hil/plant_rtl/*.vhd", "hil/plant_rtl/tb/*", "hil/model/psumodel/*"]
     set: full
     owner: blake
+
+  - id: hil.harness.sim
+    block: hil_harness
+    req_ids: []
+    tool: xsim
+    command: fpga/hil/tb/run_hil_core_tb.sh
+    limits: {}
+    runtime_est: 3m
+    inputs: ["fpga/hil/*.vhd", "fpga/hil/tb/*", "hil/plant_rtl/*.vhd", "hil/host/harness.py",
+             "hil/host/run_harness.py", "hil/plant_rtl/tb/plant_tb.py", "hil/model/psumodel/*"]
+    set: full
+    owner: blake

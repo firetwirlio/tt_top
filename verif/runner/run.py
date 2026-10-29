@@ -6,6 +6,8 @@
 Before running anything it checks the manifest schema and contract coverage: every
 REQ-<block>-NN in docs/contracts/*.yaml (except TEMPLATE.yaml) must be listed by at
 least one sim point, and every req_id a sim point lists must exist in a contract.
+Draft contracts (docs/ai/contract-drafts/*.yaml) also define REQ ids that sim points may
+list, but a draft REQ without a sim point is not an error until the contract is approved.
 
 Check protocol. A sim point's command reports each check on its own output line:
 
@@ -129,10 +131,15 @@ def contract_reqs(contracts_dir):
     return reqs
 
 
-def coverage_errors(points, reqs):
+def coverage_errors(points, reqs, draft_reqs=None):
+    """reqs: approved contracts (all must be covered); draft_reqs: drafts (may be listed)."""
+    draft_reqs = draft_reqs or {}
     listed = {r for sp in points for r in sp["req_ids"]}
-    errors = [f"{r} ({reqs[r]}) has no sim point" for r in sorted(set(reqs) - listed)]
-    errors += [f"{r} is listed by a sim point but no contract defines it" for r in sorted(listed - set(reqs))]
+    errors = [f"{r} defined in both {reqs[r]} and draft {draft_reqs[r]}"
+              for r in sorted(set(reqs) & set(draft_reqs))]
+    errors += [f"{r} ({reqs[r]}) has no sim point" for r in sorted(set(reqs) - listed)]
+    known = set(reqs) | set(draft_reqs)
+    errors += [f"{r} is listed by a sim point but no contract defines it" for r in sorted(listed - known)]
     return errors
 
 
@@ -254,7 +261,8 @@ def main(argv=None):
 
     try:
         points = load_manifest(manifest)
-        coverage = coverage_errors(points, contract_reqs(root / "docs" / "contracts"))
+        coverage = coverage_errors(points, contract_reqs(root / "docs" / "contracts"),
+                                   contract_reqs(root / "docs" / "ai" / "contract-drafts"))
     except (ManifestError, yaml.YAMLError) as e:
         print(f"runner: {e}", file=sys.stderr)
         return 1

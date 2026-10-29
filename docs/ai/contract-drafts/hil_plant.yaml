@@ -1,0 +1,89 @@
+# Contract: hil_plant (machine-readable copy of hil_plant.md; keep both in step).
+block: hil_plant
+status: draft            # agents may start on the draft (Blake, 2026-10-29)
+approved_by: null
+approved_date: null
+sources:
+  - docs/plan/plan-revA.md#pre-tapeout-verification-fpga-hil
+  - docs/power-system.md#part-1-hil-plant-baseline-pre-tapeout
+  - docs/architecture.md#pin-map
+  - hil/model/psumodel/plant.py
+
+interface:
+  entity: buckboost_plant
+  file: hil/plant_rtl/buckboost_plant.vhd
+  language: VHDL-2008
+  clock: clk
+  reset: {name: rst, active: high, style: synchronous}
+  latency_cycles: 4      # q sampled on edge k -> il/vc first change at edge k+4
+  ports:
+    - {name: clk, dir: in, width: 1, desc: "50 MHz; dt = 20 ns per step"}
+    - {name: rst, dir: in, width: 1, desc: "sync, clears state and sticky flags"}
+    - {name: run, dir: in, width: 1, desc: "1 integrate, 0 freeze"}
+    - {name: q, dir: in, width: 4, range: "4 downto 1", desc: "q(1) Q1 buck HS, q(2) Q2 buck LS, q(3) Q3 boost LS, q(4) Q4 boost HS"}
+    - {name: vin, dir: in, width: 27, signed: true, unit: V, lsb: 9.5367431640625e-07}
+    - {name: v_d, dir: in, width: 27, signed: true, unit: V, lsb: 9.5367431640625e-07}
+    - {name: k_l, dir: in, width: 18, signed: true, unit: "A/V/clk (dt/L)", lsb: 5.9604644775390625e-08}
+    - {name: k_c, dir: in, width: 18, signed: true, unit: "V/A/clk (dt/C)", lsb: 5.9604644775390625e-08}
+    - {name: r_l, dir: in, width: 18, signed: true, unit: ohm, lsb: 1.52587890625e-05}
+    - {name: esr, dir: in, width: 18, signed: true, unit: ohm, lsb: 1.52587890625e-05}
+    - {name: g_load, dir: in, width: 27, signed: true, unit: S, lsb: 9.5367431640625e-07}
+    - {name: i_load, dir: in, width: 27, signed: true, unit: A, lsb: 9.5367431640625e-07}
+    - {name: il, dir: out, width: 27, signed: true, unit: A, lsb: 9.5367431640625e-07}
+    - {name: vc, dir: out, width: 27, signed: true, unit: V, lsb: 9.5367431640625e-07}
+    - {name: vout, dir: out, width: 27, signed: true, unit: V, lsb: 9.5367431640625e-07}
+    - {name: iout, dir: out, width: 27, signed: true, unit: A, lsb: 9.5367431640625e-07}
+    - {name: shoot, dir: out, width: 2, desc: "sticky; (0) Q1+Q2, (1) Q3+Q4"}
+    - {name: sat, dir: out, width: 1, desc: "sticky; il or vc hit +-64"}
+  regmap_fields: []
+
+reference:
+  model: hil/model/psumodel/plant.py
+  error_bound: {il_abs_a: 0.050, il_rel: 0.02, vc_abs_v: 0.050, vc_rel: 0.005,
+                min_samples_per_period: 5, min_duration_s: 4.0e-3}
+
+requirements:
+  - id: REQ-hil_plant-01
+    text: Buck open loop (Vin 20 V, D1 0.6, Q4 on, R 6 ohm) tracks the reference.
+    limits: {error_bound: true}
+  - id: REQ-hil_plant-02
+    text: Boost open loop (Vin 5 V, Q1 on, D2 0.5, R 10 ohm) tracks the reference.
+    limits: {error_bound: true}
+  - id: REQ-hil_plant-03
+    text: Buck-boost open loop (Vin 12 V, D1 0.9, D2 0.4, R 12 ohm) tracks the reference.
+    limits: {error_bound: true}
+  - id: REQ-hil_plant-04
+    text: Reversing current (buck, Vin 20 V, D1 0.3, no load) tracks the reference.
+    limits: {error_bound: true}
+  - id: REQ-hil_plant-05
+    text: Load steps (buck, Vin 15 V, D1 0.5, R 10 ohm; i_load 0 -> 1.5 A at 2 ms, back at 3 ms) track the reference.
+    limits: {error_bound: true, step_shift_max_cycles: 4}
+  - id: REQ-hil_plant-06
+    text: q sampled on edge k first changes il/vc at edge k+4; zero before.
+    limits: {latency_cycles: 4}
+  - id: REQ-hil_plant-07
+    text: All gates off after REQ-01 at 2 ms; il to exactly 0 within 20 us, never negative; vc then RC decay.
+    limits: {il_zero_within_s: 20.0e-6, vc_abs_v: 0.020, vc_rel: 0.01}
+  - id: REQ-hil_plant-08
+    text: Shoot-through flags set in 1 clock per leg, sticky until rst, no false flags.
+    limits: {max_cycles: 1}
+  - id: REQ-hil_plant-09
+    text: Saturation sets sat and il holds at max (no wrap) until rst; no false flag.
+    limits: {}
+  - id: REQ-hil_plant-10
+    text: run = 0 holds il and vc exactly; integration resumes from the held values.
+    limits: {}
+  - id: REQ-hil_plant-11
+    text: One clock of rst clears il, vc, shoot, sat from any state.
+    limits: {max_cycles: 1}
+  - id: REQ-hil_plant-12
+    text: iout = vc*g_load + i_load (i_load only while vc > 0); vc stays >= -1 mV with gates off and i_load on.
+    limits: {iout_abs_a: 0.001, iout_rel: 0.001, vc_min_v: -0.001}
+  - id: REQ-hil_plant-13
+    text: vout = vc + esr*i_cap within 2 mV.
+    limits: {vout_abs_v: 0.002}
+
+out_of_scope:
+  - SAR / external ADC models, UART host, FPGA top level
+  - inductor saturation, switching losses, ringing, temperature
+  - SCU35 timing closure (synthesis checks it)

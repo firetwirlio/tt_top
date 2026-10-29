@@ -36,7 +36,12 @@ check-env: ## Verify tool versions against env/versions.txt (host + container)
 	$(CTR) scripts/check_env.sh --container
 
 lint: ## VHDL analyze (GHDL), SV parse, Python/shell/Tcl syntax
-	$(CTR) scripts/lint.sh
+ifeq ($(USE_CONTAINER),1)
+	$(CTR) env LINT_SCOPE=container scripts/lint.sh
+	LINT_SCOPE=host scripts/lint.sh
+else
+	scripts/lint.sh
+endif
 
 regmap: ## Regenerate regmap views from regmap.yaml; fail if they differ from git
 	$(PY) scripts/regmap_gen.py

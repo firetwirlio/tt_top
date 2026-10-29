@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Role path enforcement (docs/dev-process.md 1b). Set ROLE before an agent works:
-#   ROLE=verifier     may only touch rtl/tb/** and add verif/simpoints.yaml entries without limits
-#   ROLE=implementer  may only touch rtl/src/**
+#   ROLE=verifier     may only touch rtl/tb/**, hil/*/tb/** and add verif/simpoints.yaml entries
+#                     without limits
+#   ROLE=implementer  may only touch rtl/src/** and hil/plant_rtl/** (not its tb/)
 #   ROLE=human / unset  anything
 set -euo pipefail
 
@@ -23,7 +24,7 @@ case "$role" in
         simpoints=0
         for f in "${changed[@]}"; do
             case "$f" in
-                rtl/tb/*) ;;
+                rtl/tb/* | hil/*/tb/*) ;;
                 verif/simpoints.yaml) simpoints=1 ;;
                 *) bad+=("$f") ;;
             esac
@@ -37,7 +38,8 @@ case "$role" in
         bad=()
         for f in "${changed[@]}"; do
             case "$f" in
-                rtl/src/*) ;;
+                hil/*/tb/*) bad+=("$f") ;;
+                rtl/src/* | hil/plant_rtl/*) ;;
                 *) bad+=("$f") ;;
             esac
         done

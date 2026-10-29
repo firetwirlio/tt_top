@@ -22,7 +22,7 @@ endif
 
 RUNNER := $(PY) verif/runner/run.py
 
-.PHONY: help setup check-env lint regmap quick full decisions-log
+.PHONY: help setup check-env lint regmap quick full decisions-log fpga-bringup
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -57,6 +57,15 @@ full: ## Every sim point in verif/simpoints.yaml (the PR gate); records check co
 
 decisions-log: ## Regenerate docs/decisions/LOG.md from the D-files
 	$(PY) scripts/decisions_log.py
+
+VIVADO := vivado -mode batch -nojournal -notrace
+FPGA_OUT := build/fpga
+
+fpga-bringup: ## SCU35 blink test: build the bitstream, program over JTAG, check DONE
+	$(VIVADO) -log $(FPGA_OUT)/bringup/build.log -source fpga/build.tcl \
+	    -tclargs blink_top $(FPGA_OUT)/bringup fpga/xdc/scu35_bringup.xdc fpga/bringup/blink_top.vhd
+	$(VIVADO) -log $(FPGA_OUT)/bringup/program.log -source fpga/program.tcl \
+	    -tclargs $(FPGA_OUT)/bringup/blink_top.bit
 
 # --- not built yet ---------------------------------------------------------------
 NOT_IMPLEMENTED := sim-rtl sim-hil hil sim-analog sim-corners harden gl-sim sta drc lvs pex \

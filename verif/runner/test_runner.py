@@ -71,6 +71,17 @@ class CoverageTests(unittest.TestCase):
     def test_simpoint_req_not_in_contract(self):
         self.assertIn("no contract", run.coverage_errors([GOOD], {})[0])
 
+    def test_draft_req_may_be_listed(self):
+        self.assertEqual(run.coverage_errors([GOOD], {}, {"REQ-demo-01": "demo.yaml"}), [])
+
+    def test_draft_req_without_simpoint_ok(self):
+        drafts = {"REQ-demo-01": "demo.yaml", "REQ-demo-02": "demo.yaml"}
+        self.assertEqual(run.coverage_errors([GOOD], {}, drafts), [])
+
+    def test_req_in_contract_and_draft(self):
+        errs = run.coverage_errors([GOOD], {"REQ-demo-01": "a.yaml"}, {"REQ-demo-01": "b.yaml"})
+        self.assertIn("both", errs[0])
+
     def test_template_contract_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = make_root(tmp, [GOOD], ["REQ-demo-01"])

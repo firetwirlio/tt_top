@@ -3,6 +3,7 @@
 Frames, big-endian data:
     write: 'W' addr d3 d2 d1 d0  -> 'K'
     read:  'R' addr              -> d3 d2 d1 d0
+    burst: 'B' addr n1 n0        -> n x (d3 d2 d1 d0), n reads of one address
     other command byte           -> '?'
 The bridge drops a partial frame after 1 ms of silence, so on any error the link waits
 that long, flushes and retries once.
@@ -61,6 +62,26 @@ class Link:
 
     def read(self, addr):
         return struct.unpack(">I", self._transact(struct.pack(">cB", b"R", addr), 4))[0]
+
+    def burst(self, addr, n):
+        """n reads of one address (e.g. a FIFO port). Not retried: a retry would re-pop."""
+        out = []
+        while n > 0:
+            k = min(n, 0xFFFF)
+            frame = struct.pack(">cBH", b"B", addr, k)
+            timeout = self.ser.timeout
+            self.ser.timeout = timeout + 2 * 4 * k * 10 / self.ser.baudrate   # 2x line time
+            try:
+                self.ser.write(frame)
+                reply = self.ser.read(4 * k)
+            finally:
+                self.ser.timeout = timeout
+            if len(reply) != 4 * k:
+                self.resync()
+                raise LinkError(f"burst {addr:#04x}: {len(reply)} of {4 * k} bytes")
+            out += struct.unpack(f">{k}I", reply)
+            n -= k
+        return out
 
     def read_signed(self, addr, bits):
         v = self.read(addr) & ((1 << bits) - 1)

@@ -1,0 +1,11 @@
+# Magic startup for ttsky26d-psu layout. Run from the repo root:
+#   magic -rcfile layout/.magicrc            (GUI, drawing only)
+#   magic -dnull -noconsole -rcfile layout/.magicrc layout/scripts/<step>.tcl
+# PDK_ROOT and PDK come from the pinned iic-osic-tools container (env/).
+if {![info exists env(PDK)]} { set env(PDK) sky130A }
+source $env(PDK_ROOT)/$env(PDK)/libs.tech/magic/$env(PDK).magicrc
+
+# Project cell paths: our cells first, then third-party IP (ip/ submodules).
+addpath layout/mag
+addpath layout/maglef
+foreach d [glob -nocomplain -type d ip/*/mag] { addpath $d }

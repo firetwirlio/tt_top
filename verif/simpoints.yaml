@@ -1,0 +1,65 @@
+# Manifest of EVERY sim point. Human-owned: limits are copied from docs/contracts/ and only a
+# human changes them (the verifier role may add entries without limits; .githooks enforces it).
+#
+# Keys (all required):
+#   id           lower-case dotted, unique (rtl.dpwm.deadtime)
+#   block        block or area the sim point covers
+#   req_ids      contract requirements it checks ([REQ-dpwm-01, ...]); [] for infrastructure
+#   tool         tool that runs it (xsim, ghdl, ngspice, librelane, python, ...)
+#   command      shell command, run from the repo root; prints "@@CHECK <name> PASS|FAIL [value=<n>]"
+#   limits       {} or any of:
+#                  exit_only: true          exit code counts as the single check (no @@CHECK lines)
+#                  min_checks: <n>          fewer checks than this fails
+#                  values: {<check name>: {min: <n>, max: <n>}}   limits on reported values
+#   runtime_est  expected runtime (30s, 5m, 2h); timeout is 10x, at least 60 s
+#   inputs       globs of files the result depends on (staleness tracking)
+#   set          quick (in make quick and make full) or full (make full only)
+#   owner        blake | calvin | both
+#
+# Runner rules: verif/runner/run.py. Every REQ in a contract needs at least one sim point here.
+
+version: 1
+simpoints:
+  - id: env.lint
+    block: repo
+    req_ids: []
+    tool: ghdl
+    command: scripts/lint.sh
+    limits: {exit_only: true}
+    runtime_est: 30s
+    inputs: ["*.vhd", "*.sv", "*.py", "*.sh", "*.tcl"]
+    set: quick
+    owner: blake
+
+  - id: env.regmap
+    block: regmap
+    req_ids: []
+    tool: python
+    command: make -s regmap
+    limits: {exit_only: true}
+    runtime_est: 5s
+    inputs: ["rtl/regmap/*", "scripts/regmap_gen.py"]
+    set: quick
+    owner: blake
+
+  - id: verif.runner.selftest
+    block: runner
+    req_ids: []
+    tool: python
+    command: python3 verif/runner/test_runner.py
+    limits: {min_checks: 10}
+    runtime_est: 10s
+    inputs: ["verif/runner/*"]
+    set: quick
+    owner: blake
+
+  - id: env.decisions_log
+    block: decisions
+    req_ids: []
+    tool: python
+    command: python3 scripts/decisions_log.py --check
+    limits: {exit_only: true}
+    runtime_est: 5s
+    inputs: ["docs/decisions/*", "scripts/decisions_log.py"]
+    set: quick
+    owner: both

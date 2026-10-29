@@ -1,0 +1,62 @@
+# ttsky26d-psu: single entry point. The build server and agents only call make targets.
+# Targets are listed in docs/repo-structure.md. A target that isn't built yet fails with
+# "NOT IMPLEMENTED: <target>"; it never passes silently.
+
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := help
+
+PY    ?= python3
+IMAGE := $(shell sed -n 's/^IIC_OSIC_TOOLS_IMAGE=//p' env/versions.txt)
+PDK   := $(shell sed -n 's/^PDK=//p' env/versions.txt)
+
+# EDA steps run in the pinned container (the image's default PDK is not sky130, so PDK is
+# passed in). USE_CONTAINER=0 uses host tools for lint (host GHDL, Python).
+USE_CONTAINER ?= 1
+ifeq ($(USE_CONTAINER),1)
+CTR := docker run --rm -u $(shell id -u):$(shell id -g) -e PDK=$(PDK) \
+       -v $(CURDIR):/foss/designs/ttsky26d-psu -w /foss/designs/ttsky26d-psu $(IMAGE) --skip
+else
+CTR :=
+endif
+
+RUNNER := $(PY) verif/runner/run.py
+
+.PHONY: help setup check-env lint regmap quick full decisions-log
+
+help: ## List targets
+	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
+	@echo "Not implemented yet: $(NOT_IMPLEMENTED)"
+
+setup: ## Submodules, git hooks, environment check
+	scripts/setup.sh
+
+check-env: ## Verify tool versions against env/versions.txt (host + container)
+	scripts/check_env.sh
+	$(CTR) scripts/check_env.sh --container
+
+lint: ## VHDL analyze (GHDL), SV parse, Python/shell/Tcl syntax
+	$(CTR) scripts/lint.sh
+
+regmap: ## Regenerate regmap views from regmap.yaml; fail if they differ from git
+	$(PY) scripts/regmap_gen.py
+	@if ! git diff --quiet -- rtl/regmap/gen || [ -n "$$(git ls-files --others --exclude-standard rtl/regmap/gen)" ]; then \
+	    git status --short -- rtl/regmap/gen; \
+	    echo "regmap: generated files differ from git; commit rtl/regmap/gen with regmap.yaml" >&2; exit 1; fi
+
+quick: ## Fast sim-point subset (dev loop, agents)
+	$(RUNNER) --set quick
+
+full: ## Every sim point in verif/simpoints.yaml (the PR gate); records check counts
+	$(RUNNER) --set full --record
+
+decisions-log: ## Regenerate docs/decisions/LOG.md from the D-files
+	$(PY) scripts/decisions_log.py
+
+# --- not built yet ---------------------------------------------------------------
+NOT_IMPLEMENTED := sim-rtl sim-hil hil sim-analog sim-corners harden gl-sim sta drc lvs pex \
+                   sim-post fpga export precheck dashboard context
+
+.PHONY: $(NOT_IMPLEMENTED)
+$(NOT_IMPLEMENTED):
+	@echo "NOT IMPLEMENTED: $@" >&2; exit 1

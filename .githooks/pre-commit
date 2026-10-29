@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Role path enforcement (docs/dev-process.md 1b). Set ROLE before an agent works:
+#   ROLE=verifier     may only touch rtl/tb/** and add verif/simpoints.yaml entries without limits
+#   ROLE=implementer  may only touch rtl/src/**
+#   ROLE=human / unset  anything
+set -euo pipefail
+
+role="${ROLE:-human}"
+mapfile -t changed < <(git diff --cached --name-only --no-renames)
+[ "${#changed[@]}" -eq 0 ] && exit 0
+
+deny() {
+    echo "pre-commit: ROLE=$role may not commit these paths:" >&2
+    printf '  %s\n' "$@" >&2
+    echo "pre-commit: unset ROLE (or ROLE=human) only if a human is making this change." >&2
+    exit 1
+}
+
+case "$role" in
+    human) exit 0 ;;
+    verifier)
+        bad=()
+        simpoints=0
+        for f in "${changed[@]}"; do
+            case "$f" in
+                rtl/tb/*) ;;
+                verif/simpoints.yaml) simpoints=1 ;;
+                *) bad+=("$f") ;;
+            esac
+        done
+        [ "${#bad[@]}" -gt 0 ] && deny "${bad[@]}"
+        if [ "$simpoints" -eq 1 ]; then
+            python3 "$(git rev-parse --show-toplevel)/scripts/hooks/check_simpoints.py" || exit 1
+        fi
+        ;;
+    implementer)
+        bad=()
+        for f in "${changed[@]}"; do
+            case "$f" in
+                rtl/src/*) ;;
+                *) bad+=("$f") ;;
+            esac
+        done
+        [ "${#bad[@]}" -gt 0 ] && deny "${bad[@]}"
+        ;;
+    *)
+        echo "pre-commit: unknown ROLE '$role' (verifier, implementer, human)" >&2
+        exit 1
+        ;;
+esac
+exit 0

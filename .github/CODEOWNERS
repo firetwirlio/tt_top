@@ -1,0 +1,32 @@
+# Review requests only: approval is not required (D-20261026-repo-and-build-gate).
+# Last matching pattern wins. Blake = @firetwirlio, Calvin = @Calvin65487.
+
+*                       @firetwirlio
+
+# Blake: digital, FPGA, HIL, firmware, orchestrator
+/rtl/                   @firetwirlio
+/fpga/                  @firetwirlio
+/hil/                   @firetwirlio
+/fw/                    @firetwirlio
+/orchestrator/          @firetwirlio
+/layout/digital/        @firetwirlio
+
+# Calvin: analog and layout
+/analog/                @Calvin65487
+/layout/                @Calvin65487
+/layout/digital/        @firetwirlio
+/hw/                    @firetwirlio @Calvin65487
+
+# Both: decisions and plans
+/docs/decisions/        @firetwirlio @Calvin65487
+/docs/plan/             @firetwirlio @Calvin65487
+
+# Human-owned (agents never edit; the role pre-commit hook enforces rtl/tb vs rtl/src)
+/docs/contracts/        @firetwirlio @Calvin65487
+/hil/vectors/           @firetwirlio @Calvin65487
+/verif/simpoints.yaml   @firetwirlio @Calvin65487
+/analog/sim/**/*.meas   @Calvin65487
+/env/                   @firetwirlio @Calvin65487
+/.githooks/             @firetwirlio
+/tt                     @firetwirlio @Calvin65487
+/ip/                    @firetwirlio @Calvin65487

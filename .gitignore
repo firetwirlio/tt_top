@@ -1,0 +1,50 @@
+# Local build output (runner results, logs)
+build/
+*.log
+*.jou
+
+# LibreLane / OpenLane runs
+runs/
+layout/digital/runs/
+
+# Vivado
+.Xil/
+*.cache/
+*.hw/
+*.runs/
+*.sim/
+*.ip_user_files/
+*.gen/
+*.srcs/
+*.xpr
+xsim.dir/
+webtalk*
+vivado_pid*.str
+usage_statistics_webtalk.*
+fpga/build/
+
+# GHDL / simulators
+work-obj*.cf
+*.o
+*.vcd
+*.fst
+*.ghw
+*.wdb
+
+# ngspice
+*.raw
+
+# Locally generated agent context
+docs/ai/CONTEXT.md
+
+# HIL board lock
+hil/.board.lock
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editors
+.vscode/
+*.swp

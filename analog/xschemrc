@@ -1,0 +1,7 @@
+# xschem startup for ttsky26d-psu. Run from analog/: xschem --rcfile xschemrc
+# PDK_ROOT and PDK come from the pinned iic-osic-tools container (env/).
+if {![info exists env(PDK)]} { set env(PDK) sky130A }
+source $env(PDK_ROOT)/$env(PDK)/libs.tech/xschem/xschemrc
+
+# Project symbol/schematic paths (sar/, comparator/, mux/, top/).
+append XSCHEM_LIBRARY_PATH :[file normalize [file dirname [info script]]]/xschem

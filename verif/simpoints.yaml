@@ -63,3 +63,14 @@ simpoints:
     inputs: ["docs/decisions/*", "scripts/decisions_log.py"]
     set: quick
     owner: both
+
+  - id: fpga.uart.bridge
+    block: fpga_uart
+    req_ids: []
+    tool: xsim
+    command: fpga/uart/tb/run_uart_bridge_tb.sh
+    limits: {}
+    runtime_est: 30s
+    inputs: ["fpga/uart/*.vhd", "fpga/uart/tb/*"]
+    set: full
+    owner: blake

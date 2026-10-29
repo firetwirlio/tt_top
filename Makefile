@@ -65,7 +65,7 @@ fpga-bringup: ## SCU35 blink test: build the bitstream, program over JTAG, check
 	$(VIVADO) -log $(FPGA_OUT)/bringup/build.log -source fpga/build.tcl \
 	    -tclargs blink_top $(FPGA_OUT)/bringup fpga/xdc/scu35_bringup.xdc fpga/bringup/blink_top.vhd
 	$(VIVADO) -log $(FPGA_OUT)/bringup/program.log -source fpga/program.tcl \
-	    -tclargs $(FPGA_OUT)/bringup/blink_top.bit
+	    -tclargs $(FPGA_OUT)/bringup/blink_top.pdi
 
 # --- not built yet ---------------------------------------------------------------
 NOT_IMPLEMENTED := sim-rtl sim-hil hil sim-analog sim-corners harden gl-sim sta drc lvs pex \

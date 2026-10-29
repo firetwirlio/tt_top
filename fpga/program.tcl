@@ -1,7 +1,7 @@
 # Program the SCU35 over JTAG and confirm configuration.
-#   vivado -mode batch -source fpga/program.tcl -tclargs <bitfile>
+#   vivado -mode batch -source fpga/program.tcl -tclargs <image.pdi>
 # Prints @@CHECK lines for the JTAG target and the DONE bit.
-set bit [lindex $argv 0]
+set image [lindex $argv 0]
 open_hw_manager
 connect_hw_server -allow_non_jtag
 set targets [get_hw_targets -quiet]
@@ -12,7 +12,7 @@ if {[llength $targets] != 1} {
 open_hw_target [lindex $targets 0]
 set dev [lindex [get_hw_devices xcsu35p*] 0]
 current_hw_device $dev
-set_property PROGRAM.FILE $bit $dev
+set_property PROGRAM.FILE $image $dev
 program_hw_devices $dev
 refresh_hw_device $dev
 

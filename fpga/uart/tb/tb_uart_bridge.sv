@@ -20,16 +20,20 @@ module tb_uart_bridge;
         .clk(clk), .rxd(rxd), .txd(txd), .addr(addr), .wdata(wdata),
         .wr(wr), .rd(rd), .rdata(rdata));
 
-    // register bank: rdata registered on rd, otherwise X so a too-early sample shows up
+    // register bank at 0x00-0x0F, FIFO-like port at 0x20 (returns 0, 1, 2, ... one per rd).
+    // rdata is registered on rd and X otherwise, so a too-early sample shows up.
     logic [31:0] regs [16];
-    int n_wr = 0, n_rd = 0;
+    int n_wr = 0, n_rd = 0, n_pop = 0;
     always @(posedge clk) begin
         rdata <= 'x;
         if (wr) begin
             regs[addr[3:0]] <= wdata;
             n_wr++;
         end
-        if (rd) begin
+        if (rd && addr == 8'h20) begin
+            rdata <= 32'hF1F0_0000 + n_pop;
+            n_pop++;
+        end else if (rd) begin
             rdata <= regs[addr[3:0]];
             n_rd++;
         end
@@ -138,8 +142,35 @@ module tb_uart_bridge;
         check("partial_silent", r == -1, r);
         repeat (TIMEOUT) @(posedge clk);
 
-        // one bus cycle per complete frame: 1 + 16 writes; 1 + 16 + after_nak + resync reads
-        check("bus_counts", n_wr == 17 && n_rd == 19, n_wr * 100 + n_rd);
+        // burst: n reads of one address, back to back, n = 300 crosses a byte boundary
+        send("B"); send(8'h20); send(8'h01); send(8'h2C);
+        bad = 0;
+        for (int i = 0; i < 300; i++) begin
+            d = 0;
+            for (int k = 3; k >= 0; k--) begin
+                recv(r);
+                if (r < 0) bad++;
+                d[8 * k +: 8] = r[7:0];
+            end
+            if (d !== 32'hF1F0_0000 + i) bad++;
+        end
+        check("burst", bad == 0 && n_pop == 300, bad);
+        recv(r, 4 * 10 * CPB);
+        check("burst_end", r == -1, r);
+
+        // burst of 0: no reply, no bus cycle, link still works
+        send("B"); send(8'h20); send(8'h00); send(8'h00);
+        recv(r, TIMEOUT / 2);
+        check("burst_zero", r == -1 && n_pop == 300, n_pop);
+        send("B"); send(8'h03); send(8'h00); send(8'h01);
+        for (int k = 3; k >= 0; k--) begin
+            recv(r);
+            d[8 * k +: 8] = r[7:0];
+        end
+        check("burst_one", d === expect_regs[3], d);
+
+        // one bus cycle per word: 1 + 16 writes; 1 + 16 + after_nak + resync + burst_one reads
+        check("bus_counts", n_wr == 17 && n_rd == 20, n_wr * 100 + n_rd);
 
         check("done", fails == 0, fails);
         $finish;

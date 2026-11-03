@@ -5,8 +5,8 @@
 --   d >= period:  active on all period
 --   otherwise:    active for dt_rise <= c < d, complementary for d + dt_fall <= c < period
 -- period, d1, d2, dt_* and dither_en are captured at the start of each period.
--- pwm_q, period_end and sample_strobe are all registered from the same counter value,
--- so they line up with each other one clk after the counter.
+-- pwm_q, period_end, sample_strobe and period_index are all registered from the same
+-- counter value, so they line up with each other one clk after the counter.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -94,6 +94,7 @@ begin
       pwm_q         <= (others => '0');
       period_end    <= '0';
       sample_strobe <= '0';
+      period_index  <= (others => '0');
     elsif rising_edge(clk) then
       if started = '0' or last = '1' then
         -- Period start: capture settings for the whole period.
@@ -119,6 +120,7 @@ begin
         b := leg(cnt, db, n, rise, fall);
         pwm_q         <= b(0) & b(1) & a(0) & a(1);
         period_end    <= last;
+        period_index  <= std_logic_vector(idx);
         if cnt = unsigned(sample_point) and unsigned(sample_point) < n then
           sample_strobe <= '1';
         else
@@ -128,5 +130,4 @@ begin
     end if;
   end process;
 
-  period_index <= std_logic_vector(idx);
 end architecture rtl;

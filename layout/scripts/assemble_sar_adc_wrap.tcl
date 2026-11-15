@@ -167,7 +167,10 @@ foreach {x1 y1 x2 y2} {16.21 199.05 16.485 199.195  41.41 199.05 41.68 199.59
 }
 
 # clock-block outputs (DO<7:0>, CKS) -> met4 tracks over the block -> met3 -> pins
-set xdrop 139.6
+set xdrop 139.45
+# crossings over the reference cap (metal3/metal4 plates) run on metal2,
+# then step up to the metal3 pins at x = xpin
+set xpin 189.2
 set ystack [expr {$cy + 21.25}]
 set ty 206.0
 set k 0
@@ -187,22 +190,23 @@ foreach {name lx layer} {
     wire metal4 0.6 $x $ystack $x $y
     wire metal4 0.6 $x $y $xdrop $y
     v34 $xdrop $y
-    wire metal3 0.4 $xdrop $y 189.5 $y
+    v23 $xdrop $y
+    wire metal2 0.4 $xdrop $y $xpin $y
+    v23 $xpin $y
     pin $name metal3 188 [expr {$y - 0.5}] 190 [expr {$y + 0.5}]
     incr k
 }
 # sar_start -> clock block ENABLE (tt06 met2 run ends at the core edge)
 set ye [expr {197.98 + $dy}]
-wire metal2 0.34 [expr {135.4 + $dx}] $ye $xdrop $ye
-v23 $xdrop $ye
-wire metal3 0.4 $xdrop $ye 189.5 $ye
+wire metal2 0.34 [expr {135.4 + $dx}] $ye $xpin $ye
+v23 $xpin $ye
 pin sar_start metal3 188 [expr {$ye - 0.5}] 190 [expr {$ye + 0.5}]
 # sar_done: from tt06's DONE met1 stub
 set yd [expr {201.76 + $dy}]
 wire metal1 0.34 [expr {138.9 + $dx}] $yd $xdrop $yd
 v12 $xdrop $yd
-v23 $xdrop $yd
-wire metal3 0.4 $xdrop $yd 189.5 $yd
+wire metal2 0.4 $xdrop $yd $xpin $yd
+v23 $xpin $yd
 pin sar_done metal3 188 [expr {$yd - 0.5}] 190 [expr {$yd + 0.5}]
 
 # ---- 4. power for core + clock block
@@ -210,11 +214,15 @@ pin sar_done metal3 188 [expr {$yd - 0.5}] 190 [expr {$yd + 0.5}]
 rect metal4 [expr {122.1 + $dx}] [expr {194.99 + $dy}] [expr {139.5 + $dx}] [expr {198.2 + $dy}]
 wire metal4 0.8 [expr {139.0 + $dx}] [expr {198.0 + $dy}] [expr {139.0 + $dx}] [expr {186.0 + $dy}]
 v34 [expr {139.0 + $dx}] [expr {186.0 + $dy}]
-wire metal3 1.0 [expr {139.0 + $dx}] [expr {186.0 + $dy}] $xvp [expr {186.0 + $dy}]
+v23 [expr {139.0 + $dx}] [expr {186.0 + $dy}]
+wire metal2 1.0 [expr {139.0 + $dx}] [expr {186.0 + $dy}] $xvp [expr {186.0 + $dy}]
+v23 $xvp [expr {186.0 + $dy}]
 v34 $xvp [expr {186.0 + $dy}]
 # VGND: tt06 right-side met4 rail -> met3 strap -> VGND strip
 v34 [expr {136.35 + $dx}] [expr {189.0 + $dy}]
-wire metal3 1.0 [expr {136.35 + $dx}] [expr {189.0 + $dy}] $xvg [expr {189.0 + $dy}]
+v23 [expr {136.35 + $dx}] [expr {189.0 + $dy}]
+wire metal2 1.0 [expr {136.35 + $dx}] [expr {189.0 + $dy}] $xvg [expr {189.0 + $dy}]
+v23 $xvg [expr {189.0 + $dy}]
 v34 $xvg [expr {189.0 + $dy}]
 # VPWR bottom rail (met4, y ~7.6) -> met3 -> up to the front-end vdd bus
 v34 [expr {131.0 + $dx}] [expr {7.58 + $dy}]

@@ -19,3 +19,12 @@ Calvin's decisions in the thread:
 - layout/lef/sar_adc_wrap.lef regenerated (lef write -pinonly).
 Checks in the agent container: Magic DRC only the 30 known via3.5 flags inside the tt06 core;
 extracted netlist shows every intended connection. Calvin runs the scripts on his machine.
+
+## Follow-up (2026-11-15, afternoon)
+Calvin: "what other work can I do" -> top-level check against the TT precheck rules found
+metal5 in the sar_ref decap (cap_mim_m3_2). Calvin chose on a decision card: "Swap the
+reference capacitor to the metal 3/4 type (cap_mim_m3_1)? -> Yes, same size and value".
+Changes: layout/scripts/swap_sar_ref_cap.tcl (new), assemble_sar_adc_wrap.tcl (crossings over
+the cap on metal2, drop column at x 139.45), sar_ref.sch symbol/model to cap_mim_m3_1,
+regenerated LEF (pins unchanged). Verified: sar_ref DRC 0 + LVS match; sar_adc_wrap DRC 30
+(known core via3.5 only), netlist unchanged, no metal5.

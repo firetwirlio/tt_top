@@ -19,15 +19,16 @@ proc sq {layer x y s} {
 
 select cell C1
 lassign [box values] ox1 oy1 ox2 oy2
-if {abs(($ox2 - $ox1) - 31.86) > 0.05} {
+# 31.86 wide from PDK 1.0.493, 32.16 from newer PDKs (stack option on)
+if {abs(($ox2 - $ox1) - 31.86) > 0.05 && abs(($ox2 - $ox1) - 32.16) > 0.05} {
     select clear
     error "narrow_sar_ref_cap: C1 is not the 30 x 30 cap_mim_m3_1 (run swap_sar_ref_cap.tcl first, or it was already narrowed)"
 }
-set cx [expr {($ox1 + $ox2) / 2.0}]
-# pin stack positions (as placed by wire_sar_ref.tcl / swap_sar_ref_cap.tcl)
+# pin stack positions (as placed by wire_sar_ref.tcl), from the left/bottom edges
 set sy    [expr {$oy1 - 6.2}]
-set xvref [expr {$cx - 1.345}]
-set xvss  [expr {$ox2 + 0.125}]
+set xvref [expr {$ox1 + 14.585}]
+set xvss  [expr {$ox1 + 31.985}]
+set ox2   [expr {$ox1 + 31.86}]
 delete
 select clear
 
@@ -39,7 +40,7 @@ erase via3
 # new narrow cap: same right edge, same bottom edge
 set nw 15.86
 box values $ox2 $oy1 $ox2 $oy1
-magic::gencell sky130::sky130_fd_pr__cap_mim_m3_1 C1 w 14 l 30 nx 1 ny 6 bconnect 1 tconnect 1
+magic::gencell sky130::sky130_fd_pr__cap_mim_m3_1 C1 w 14 l 30 nx 1 ny 6 bconnect 1 tconnect 1 stack 0 doports 0
 select cell C1
 move to [expr {$ox2 - $nw}] $oy1
 set nb [box values]

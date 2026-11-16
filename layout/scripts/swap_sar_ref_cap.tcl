@@ -38,7 +38,7 @@ erase via3
 
 # new cap, centred where the old one was
 box values $cx $cy $cx $cy
-magic::gencell sky130::sky130_fd_pr__cap_mim_m3_1 C1 w 30 l 30 nx 1 ny 6 bconnect 1 tconnect 1
+magic::gencell sky130::sky130_fd_pr__cap_mim_m3_1 C1 w 30 l 30 nx 1 ny 6 bconnect 1 tconnect 1 stack 0 doports 0
 select cell C1
 move to [expr {$cx - 15.93}] [expr {$cy - 94.8}]
 set nb [box values]

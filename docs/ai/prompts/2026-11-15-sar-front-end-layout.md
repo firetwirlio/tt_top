@@ -28,3 +28,14 @@ Changes: layout/scripts/swap_sar_ref_cap.tcl (new), assemble_sar_adc_wrap.tcl (c
 the cap on metal2, drop column at x 139.45), sar_ref.sch symbol/model to cap_mim_m3_1,
 regenerated LEF (pins unchanged). Verified: sar_ref DRC 0 + LVS match; sar_adc_wrap DRC 30
 (known core via3.5 only), netlist unchanged, no metal5.
+
+## Follow-up (2026-11-16): clock block beside the core (option, not yet adopted)
+Calvin: "for this which option would need no input from blake?" / "I want to rework it, but I
+dont want to fully commit to it yet since I will talk to blake later tonight".
+Prepared, not applied to the main files: layout/scripts/narrow_sar_ref_cap.tcl (C1 -> W=14 L=30
+x6, ~5 pF), layout/scripts/assemble_sar_adc_wrap_v2.tcl, layout/mag/sar_wrap_route2.mag,
+layout/lef/sar_adc_wrap_v2.lef. Clock block transposed at x 146-170.8, y 83.3-199; top of the
+block above y 208.7 is empty except the VPWR/VGND metal4 strips (x 154-157 / 160-163).
+Verified in batch Magic: sar_ref DRC 0; sar_adc_wrap DRC 30 (known core via3.5 only); netgen:
+v2 block matches the v1 block; no metal5. Sim (tt, mux + ref + ADC): 5.1 pF vs 10.9 pF codes
+within +-1 (vref min 1.136 V vs 1.165 V); 7.4 pF at ss/125C and ff/-40C within +-2.

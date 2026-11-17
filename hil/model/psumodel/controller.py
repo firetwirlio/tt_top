@@ -9,6 +9,10 @@ Integer arithmetic only, mirroring what the bit-serial MAC computes once per PWM
 Both loops compute every period; the lower u wins. The losing loop's integrator tracks the
 applied u, so a crossover is bumpless. The winning loop stops integrating while u is
 saturated in the direction of its error (anti-windup).
+
+Register view (cv_cc contract, docs/ai/contract-drafts/cv_cc.md, accepted 2026-11-17): one KP/KI
+pair per loop serves buck and buck-boost; in boost KP' = KP << GAIN_BOOST[1:0] and
+KI' = KI >> GAIN_BOOST[5:4] (mode_gains). The integrator clamp is 2 * INT_LIMIT (int_clamp).
 """
 from dataclasses import dataclass
 
@@ -18,6 +22,18 @@ from .params import Controller, Format, Gains
 def _shr(x, s):
     """Arithmetic shift right (floor), as in RTL."""
     return x >> s if s >= 0 else x << -s
+
+
+def mode_gains(kp, ki, gain_boost=0):
+    """Per-mode Gains from the KP/KI registers and GAIN_BOOST.scale (cv_cc step 2)."""
+    base = Gains(kp, ki)
+    boost = Gains(kp << (gain_boost & 3), ki >> ((gain_boost >> 4) & 3))
+    return {"buck": base, "bb": base, "boost": boost}
+
+
+def int_clamp(int_limit_reg):
+    """Format.int_limit (u-LSB) for an INT_LIMIT.limit register value."""
+    return 2 * int_limit_reg
 
 
 @dataclass
@@ -68,6 +84,11 @@ class CvCcController:
         self.vref = 0             # soft-start ramp
         self.u = 0
         self.cc_active = False
+
+    def reset(self):
+        """run = 0: vref, both integrators and the outputs return to 0."""
+        self.v, self.i = Loop(self.f), Loop(self.f)
+        self.vref, self.u, self.cc_active = 0, 0, False
 
     @property
     def ss_done(self):

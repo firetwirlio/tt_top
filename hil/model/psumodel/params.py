@@ -44,12 +44,13 @@ class Adc:
 
 @dataclass(frozen=True)
 class Mapping:
-    """Controller output u (1/16 count units) -> leg duties. Shared by all modes; see dpwm.map_u."""
-    d_buck_max: float = 0.90    # buck-leg duty held in buck-boost mode
-    d_bb_span: float = 0.20     # boost-leg duty span of the buck-boost region
-    d_boost_max: float = 0.75   # boost-leg duty limit (M = 4)
-    d_buck_hard: float = 0.95   # absolute buck-leg duty limit in buck mode (hysteresis band)
-    hyst: float = 0.01          # mode hysteresis, duty units (MODE_HYST)
+    """Mode FSM registers (docs/ai/contract-drafts/mode_fsm.md). Integers; see dpwm.ModeMapper.
+
+    With period 250: T1 = 16 * (250 - 25) = 3600 (90 %), T2 = T1 + 16 * 50 = 4400 (110 %)."""
+    buck_bb: int = 25           # MODE_HYST.buck_bb: buck-leg off margin in bb mode, clk counts
+    bb_boost: int = 50          # MODE_HYST.bb_boost: boost-leg duty span of the bb region, clk counts
+    hyst: int = 40              # HYST generic: mode hysteresis, u-LSB (1 % of 16 * 250)
+    mode_force: int = 0         # CTRL.mode_force: 0 auto, 1 buck, 2 bb, 3 boost
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,7 @@ class Format:
     ki_shift: int = 12      # u-LSB per code per period = KI / 2^ki_shift
     kd_shift: int = 6
     gain_bits: int = 8      # register width of KP/KI/KD
-    int_limit: int = 7000   # INT_LIMIT, u-LSB
+    int_limit: int = 7000   # integrator clamp, u-LSB = 2 * INT_LIMIT register (cv_cc contract)
     u_max: int = 6950       # max controller output, u-LSB (D2 = 0.75 in boost)
 
 

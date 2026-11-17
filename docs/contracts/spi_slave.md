@@ -1,6 +1,6 @@
 # Contract: spi_slave
 
-Status: **draft** (agent, Opus 5.5, 2026-10-28). Needs Blake's approval.
+Status: **approved** (Blake, 2026-11-17). Drafted by agent (Opus 5.5, 2026-10-28). Open questions taken as proposed. A change now needs a decision record.
 Machine-readable copy: `spi_slave.yaml`.
 Sources: docs/architecture.md "SPI register interface", "Pin map", "Block diagram" (SPI slave oversampled, SCLK <= clk/4).
 

@@ -1,6 +1,6 @@
 # Contract: dpwm
 
-Status: **draft** (agent, Opus 5.5, 2026-10-28). Needs Blake's approval.
+Status: **approved** (Blake, 2026-11-17). Drafted by agent (Opus 5.5, 2026-10-28). Open questions taken as proposed. A change now needs a decision record.
 Machine-readable copy: `dpwm.yaml`. Reference behaviour: hil/model/psumodel/dpwm.py (`dithered`, `leg_segments`).
 Sources: docs/plan/plan-revA.md (2x DPWM, programmable dead time, 4-bit dither); regmap PWM_PERIOD, DUTY_*, DEADTIME, ADC_CFG.
 

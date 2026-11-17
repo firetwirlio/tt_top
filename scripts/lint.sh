@@ -56,10 +56,11 @@ if want container && [ "${#vhdl[@]}" -gt 0 ] && need ghdl "VHDL analyze"; then
     report "VHDL analyze (${#vhdl[@]} files)" "$rc"
 fi
 
-# FPGA VHDL: xvhdl knows unisim. Same fixpoint loop for file order.
+# FPGA VHDL: xvhdl knows unisim. Same fixpoint loop for file order. The other VHDL goes in
+# too, because FPGA tops instantiate it (e.g. the HIL plant).
 if want host && [ "${#vhdl_fpga[@]}" -gt 0 ] \
         && need xvhdl "FPGA VHDL analyze" "source Vivado settings64.sh"; then
-    pending=("${vhdl_fpga[@]}")
+    pending=("${vhdl_fpga[@]}" "${vhdl[@]}")
     while :; do
         left=()
         for f in "${pending[@]}"; do
@@ -73,7 +74,7 @@ if want host && [ "${#vhdl_fpga[@]}" -gt 0 ] \
     for f in "${pending[@]}"; do
         (cd "$WORK" && xvhdl --2008 --nolog "$OLDPWD/$f") || rc=1
     done
-    report "FPGA VHDL analyze (${#vhdl_fpga[@]} files)" "$rc"
+    report "FPGA VHDL analyze (${#vhdl_fpga[@]} files + ${#vhdl[@]} dependencies)" "$rc"
 fi
 
 # SystemVerilog testbenches: parse with xvlog (Vivado). Compiled per file, no elaboration.

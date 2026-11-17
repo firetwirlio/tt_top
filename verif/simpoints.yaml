@@ -64,6 +64,28 @@ simpoints:
     set: quick
     owner: both
 
+  - id: fpga.uart.bridge
+    block: fpga_uart
+    req_ids: []
+    tool: xsim
+    command: fpga/uart/tb/run_uart_bridge_tb.sh
+    limits: {}
+    runtime_est: 30s
+    inputs: ["fpga/uart/*.vhd", "fpga/uart/tb/*"]
+    set: full
+    owner: blake
+
+  - id: hil.model.selftest
+    block: model
+    req_ids: []
+    tool: python
+    command: python3 hil/model/tests/test_model.py
+    limits: {min_checks: 11}
+    runtime_est: 5s
+    inputs: ["hil/model/psumodel/*", "hil/model/tests/*"]
+    set: quick
+    owner: blake
+
   - id: layout.harden.top
     block: tt_top
     req_ids: []
@@ -97,6 +119,18 @@ simpoints:
     limits: {}
     runtime_est: 2m
     inputs: ["hil/plant_rtl/*.vhd", "hil/plant_rtl/tb/*", "hil/model/psumodel/*"]
+    set: full
+    owner: blake
+
+  - id: hil.harness.sim
+    block: hil_harness
+    req_ids: []
+    tool: xsim
+    command: fpga/hil/tb/run_hil_core_tb.sh
+    limits: {}
+    runtime_est: 3m
+    inputs: ["fpga/hil/*.vhd", "fpga/hil/tb/*", "hil/plant_rtl/*.vhd", "hil/host/harness.py",
+             "hil/host/run_harness.py", "hil/plant_rtl/tb/plant_tb.py", "hil/model/psumodel/*"]
     set: full
     owner: blake
 

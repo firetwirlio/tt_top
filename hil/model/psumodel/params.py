@@ -69,7 +69,7 @@ class Format:
     kd_shift: int = 6
     gain_bits: int = 8      # register width of KP/KI/KD
     int_limit: int = 7000   # integrator clamp, u-LSB = 2 * INT_LIMIT register (cv_cc contract)
-    u_max: int = 6950       # max controller output, u-LSB (D2 = 0.75 in boost)
+    u_max: int = 7000       # max controller output, u-LSB (D2 = 0.75 in boost: 4000 + 3000)
 
 
 @dataclass(frozen=True)

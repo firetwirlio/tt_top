@@ -1,4 +1,4 @@
--- SPI register slave, mode 0, 24-bit frame (contract: docs/ai/contract-drafts/spi_slave.md).
+-- SPI register slave, mode 0, 24-bit frame (contract: docs/contracts/spi_slave.md).
 -- [23] R/W (1 = read), [22:16] address, [15:0] data, MSB first. SCLK, CS_N and MOSI are
 -- oversampled in the clk domain through 2-FF synchronizers; SCLK <= clk/4.
 --

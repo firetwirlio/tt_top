@@ -1,4 +1,4 @@
-// spi_slave contract testbench (docs/ai/contract-drafts/spi_slave.md, REQ-spi_slave-01..09).
+// spi_slave contract testbench (docs/contracts/spi_slave.md, REQ-spi_slave-01..09).
 // Written from the contract only; the DUT is a black box. Prints one
 // "@@CHECK REQ-spi_slave-NN.<name> PASS|FAIL value=<n>" line per check (value = error count
 // unless stated) and "tb: ..." detail lines for the first failures.

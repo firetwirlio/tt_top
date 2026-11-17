@@ -1,4 +1,4 @@
-// dpwm contract testbench (docs/ai/contract-drafts/dpwm.md, REQ-dpwm-01..09).
+// dpwm contract testbench (docs/contracts/dpwm.md, REQ-dpwm-01..09).
 // Written from the contract only; the DUT is a black box. Prints one
 // "@@CHECK REQ-dpwm-NN.<name> PASS|FAIL value=<n>" line per check (value = error count unless
 // stated) and "tb: ..." detail lines for the first mismatches.

@@ -1,4 +1,4 @@
--- Two trailing-edge PWM legs on one period counter (contract: docs/ai/contract-drafts/dpwm.md).
+-- Two trailing-edge PWM legs on one period counter (contract: docs/contracts/dpwm.md).
 -- Buck leg: active Q1, complementary Q2. Boost leg: active Q3, complementary Q4.
 -- Per leg, with c = counter and d = this period's integer duty after dither:
 --   d = 0:        complementary on all period

@@ -99,3 +99,25 @@ simpoints:
     inputs: ["hil/plant_rtl/*.vhd", "hil/plant_rtl/tb/*", "hil/model/psumodel/*"]
     set: full
     owner: blake
+
+  - id: rtl.dpwm.contract
+    block: dpwm
+    req_ids: [REQ-dpwm-01, REQ-dpwm-02, REQ-dpwm-03, REQ-dpwm-04, REQ-dpwm-05, REQ-dpwm-06, REQ-dpwm-07, REQ-dpwm-08, REQ-dpwm-09]
+    tool: xsim
+    command: rtl/tb/dpwm/run_dpwm_tb.sh
+    limits: {}
+    runtime_est: 1m
+    inputs: ["rtl/src/dpwm/*", "rtl/tb/dpwm/*", "rtl/regmap/gen/regmap_pkg.vhd", "hil/model/psumodel/*"]
+    set: full
+    owner: blake
+
+  - id: rtl.spi_slave.contract
+    block: spi_slave
+    req_ids: [REQ-spi_slave-01, REQ-spi_slave-02, REQ-spi_slave-03, REQ-spi_slave-04, REQ-spi_slave-05, REQ-spi_slave-06, REQ-spi_slave-07, REQ-spi_slave-08, REQ-spi_slave-09]
+    tool: xsim
+    command: rtl/tb/spi_slave/run_spi_slave_tb.sh
+    limits: {}
+    runtime_est: 30s
+    inputs: ["rtl/src/spi_slave/*", "rtl/tb/spi_slave/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake

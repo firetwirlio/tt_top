@@ -70,6 +70,27 @@ precheck: ## TT precheck (pinned tt-support-tools) on build/export
 decisions-log: ## Regenerate docs/decisions/LOG.md from the D-files
 	$(PY) scripts/decisions_log.py
 
+VIVADO := vivado -mode batch -nojournal -notrace
+FPGA_OUT := build/fpga
+
+fpga-bringup: ## SCU35 blink test: build the bitstream, program over JTAG, check DONE
+	mkdir -p $(FPGA_OUT)/bringup
+	$(VIVADO) -log $(FPGA_OUT)/bringup/build.log -source fpga/build.tcl \
+	    -tclargs blink_top $(FPGA_OUT)/bringup fpga/xdc/scu35_bringup.xdc fpga/bringup/blink_top.vhd
+	$(VIVADO) -log $(FPGA_OUT)/bringup/program.log -source fpga/program.tcl \
+	    -tclargs $(FPGA_OUT)/bringup/blink_top.pdi
+
+UART_SRCS := fpga/uart/uart_rx.vhd fpga/uart/uart_tx.vhd fpga/uart/byte_fifo.vhd
+
+fpga-uart: ## SCU35 UART loopback: build, program, echo test on all three USB-UART ports
+	mkdir -p $(FPGA_OUT)/uart
+	$(VIVADO) -log $(FPGA_OUT)/uart/build.log -source fpga/build.tcl \
+	    -tclargs uart_loop_top $(FPGA_OUT)/uart fpga/xdc/scu35_bringup.xdc fpga/xdc/scu35_uart.xdc \
+	    $(UART_SRCS) fpga/bringup/uart_loop_top.vhd
+	$(VIVADO) -log $(FPGA_OUT)/uart/program.log -source fpga/program.tcl \
+	    -tclargs $(FPGA_OUT)/uart/uart_loop_top.pdi
+	$(PY) hil/host/uart_loopback.py
+
 # --- not built yet ---------------------------------------------------------------
 NOT_IMPLEMENTED := sim-rtl sim-hil hil sim-analog sim-corners gl-sim sta drc lvs pex \
                    sim-post fpga dashboard context

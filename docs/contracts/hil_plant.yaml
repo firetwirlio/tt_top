@@ -1,8 +1,8 @@
 # Contract: hil_plant (machine-readable copy of hil_plant.md; keep both in step).
 block: hil_plant
-status: draft            # agents may start on the draft (Blake, 2026-10-29)
-approved_by: null
-approved_date: null
+status: approved
+approved_by: Blake
+approved_date: 2026-11-17
 sources:
   - docs/plan/plan-revA.md#pre-tapeout-verification-fpga-hil
   - docs/power-system.md#part-1-hil-plant-baseline-pre-tapeout

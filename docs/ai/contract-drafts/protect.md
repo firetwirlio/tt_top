@@ -19,7 +19,7 @@ Sources: docs/plan/plan-revA.md (OCP/OVP/UVP fault latch, max-on-time watchdog);
 ## Requirements
 | ID | Requirement | Limit |
 |---|---|---|
-| REQ-protect-01 | `adc_v > ovp_lim` on N consecutive valid samples sets `fault_ovp` (N = 2 proposed). | latched on sample N |
+| REQ-protect-01 | `adc_v > ovp_lim` on N consecutive valid samples sets `fault_ovp` (N = 2). | latched on sample N |
 | REQ-protect-02 | `adc_i > ocp_lim` on N consecutive valid samples sets `fault_ocp_dig`. | latched on sample N |
 | REQ-protect-03 | With `uvp_arm` = 1, `adc_v < uvp_lim` on N consecutive valid samples sets `fault_uvp`; with `uvp_arm` = 0 it never sets. | latched on sample N |
 | REQ-protect-04 | Flags are sticky and clear only on their clear strobe while the condition is gone; a clear while the condition persists leaves the flag set. | 0 violations |
@@ -31,6 +31,6 @@ Sources: docs/plan/plan-revA.md (OCP/OVP/UVP fault latch, max-on-time watchdog);
 - Pin-level OCP, hw_kill and the max-on watchdog (gate_safety).
 - Choosing limit values (firmware/board).
 
-## Open questions for the approver
-- Q1. Debounce N = 2 samples (one PWM period at 2 conversions/period)? A larger N is slower to trip, but the board's hardware OCP covers fast faults.
-- Q2. Issue #18: with a 15 V sense full scale, OVP on a saturated code can't trip. The contract assumes the full scale is fixed per #18.
+## Answered questions (Blake, 2026-11-17)
+- Q1. Debounce N = 2 samples (as proposed).
+- Q2. Issue #18 is fixed by the VSET clamp (D-20261117-vset-clamp), and the sense full scale stays 15 V. OVP can trip because firmware keeps OVP_LIM below the top code.

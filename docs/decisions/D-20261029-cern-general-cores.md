@@ -1,10 +1,10 @@
 ---
 id: D-20261029-cern-general-cores
 title: Pull CERN OHWR general-cores into ip/ as a pinned submodule for basic proven blocks
-status: proposed
+status: accepted
 date: 2026-10-29
 author: Claude (agent), at Blake's request
-approver:
+approver: Blake (2026-11-17)
 scope: repo, rtl, ip
 supersedes: []
 ---
@@ -14,7 +14,7 @@ Blake asked for CERN's proven open-source modules to be used for basic building 
 `ip/` is reserved for pinned third-party submodules (docs/repo-structure.md), but agents may
 not edit `ip/`, so this needs a human decision.
 
-## Decision (proposed)
+## Decision (accepted by Blake, 2026-11-17)
 Add https://gitlab.com/ohwr/project/general-cores as a submodule at `ip/general-cores`,
 pinned to tag v2.3.0 (d1810d04b911096a31abbc7727b4b16b101951d7). rtl/src may instantiate
 only an allow-list of files from `modules/common/`. Everything else in the repo is ignored.
@@ -57,6 +57,16 @@ uses only `keep`/`shreg_extract`/`rloc` attributes, which other tools ignore.
   set by a generic, so keep it small.
 - Needs `make setup` to `git submodule update --init ip/general-cores`. The build server
   must be able to reach gitlab.com, or we mirror the repo to GitHub.
+
+## Licence and attribution (Blake, 2026-11-17)
+- general-cores is CERN-OHL-W-2.0+ (Copyright CERN and contributors). We use it unmodified in
+  an educational, non-commercial Tiny Tapeout project, and say so wherever it appears.
+- `ip/README.md` lists each pinned submodule with its licence and version. The tt/ submission
+  (`tt/docs/info.md` and the README) carries the same notice:
+  "Uses CERN OHWR general-cores v2.3.0 (CERN-OHL-W-2.0+), unmodified, in an educational project."
+- The licence itself applies as written; "educational" describes how we use the code, not a
+  change of licence.
+- Gitlab.com is reachable from the agent host (checked 2026-11-17: tag v2.3.0 resolves).
 
 ## Links
 - https://gitlab.com/ohwr/project/general-cores

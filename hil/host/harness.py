@@ -30,7 +30,7 @@ R_DECIM, R_DEPTH, R_RDPTR, R_TRDATA = 0x28, 0x29, 0x2A, 0x2B
 CTRL_RUN, CTRL_GEN = 1, 2
 STATUS_SHOOT0, STATUS_SHOOT1, STATUS_SAT, STATUS_FULL = 1, 2, 4, 8
 
-# plant port scaling (docs/ai/contract-drafts/hil_plant.md): (bits, fractional bits)
+# plant port scaling (docs/contracts/hil_plant.md): (bits, fractional bits)
 PORTS = {"vin": (27, 20), "v_d": (27, 20), "k_l": (18, 24), "k_c": (18, 24),
          "r_l": (18, 16), "esr": (18, 16), "g_load": (27, 20), "i_load": (27, 20)}
 PARAMS = tuple(PORTS)

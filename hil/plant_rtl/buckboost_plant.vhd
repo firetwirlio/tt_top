@@ -16,7 +16,7 @@
 -- The damping terms (r_l * iL and the load current) are pipelined; their few-clock delay
 -- doesn't add energy. il, vc, iout and vout all describe the same clock.
 --
--- Scaling of every port is in docs/ai/contract-drafts/hil_plant.md.
+-- Scaling of every port is in docs/contracts/hil_plant.md.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;

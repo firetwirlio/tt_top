@@ -1,6 +1,6 @@
 """Physical value <-> port code for buckboost_plant (verifier side).
 
-Written from the LSB table in docs/ai/contract-drafts/hil_plant.md only. All ports are
+Written from the LSB table in docs/contracts/hil_plant.md only. All ports are
 two's complement; a code is the physical value divided by the LSB, rounded to nearest.
 """
 TCLK = 20e-9        # s, one plant step per 50 MHz clock

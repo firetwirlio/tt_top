@@ -33,13 +33,13 @@ Register storage and access rules for the 16-bit map. Generated constants in `wo
 | REQ-regfile-08 | STATUS W1C bits set on `status_set`, stay set, and clear only on a write with that bit = 1 (one `clear_strobes` pulse). `status_set` in the same clk as the clear wins (bit stays set). | 0 violations |
 | REQ-regfile-09 | LOCK reads 0 (WO). | 0 violations |
 | REQ-regfile-10 | Reads of unmapped addresses return 0 and writes to them change nothing. | 0 violations |
-| REQ-regfile-11 | VSET is clamped to <= OVP_LIM when applied (see issue #18). | pending decision |
+| REQ-regfile-11 | The applied VSET (`reg_out`) is min(VSET, OVP_LIM); the read-back value is what was written. Firmware must set OVP_LIM below the top ADC code (D-20261117-vset-clamp). | 0 violations |
 
 ## Out of scope
 - SPI framing (spi_slave). Fault detection (gate_safety, protect).
 - What each field does downstream.
 
-## Open questions for the approver
-- Q1. REQ-06 unlock: "previous write was the key" (proposed) vs a key plus timeout? Proposed: previous SPI write, no timeout.
-- Q2. Does disabling (enable 1 -> 0) need the key? Proposed: no; disabling is always allowed.
-- Q3. REQ-11 depends on issue #18 (sense full scale). Drop it if the decision is to only rescale the sense divider.
+## Answered questions (Blake, 2026-11-17)
+- Q1. Unlock = the previous SPI write was the key, no timeout (as proposed).
+- Q2. Disabling (enable 1 -> 0) never needs the key (as proposed).
+- Q3. REQ-11 stays: issue #18 is fixed by clamping VSET in RTL (D-20261117-vset-clamp).

@@ -10,7 +10,7 @@
 --   0x03 STATUS      R   bit0/1 plant shoot(0)/(1), bit2 plant sat, bit3 trace full
 --   0x04 TIME        R   clocks with RUN = 1 since START
 --   0x08..0x0F       RW  plant parameters as port codes: vin, v_d, k_l, k_c, r_l, esr,
---                        g_load, i_load (scaling in docs/ai/contract-drafts/hil_plant.md)
+--                        g_load, i_load (scaling in docs/contracts/hil_plant.md)
 --   0x10 STEP_ILOAD  RW  i_load used while STEP_ON <= TIME < STEP_OFF
 --   0x11 STEP_ON     RW  TIME of the load step
 --   0x12 STEP_OFF    RW  TIME the step ends

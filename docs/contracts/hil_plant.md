@@ -1,6 +1,6 @@
 # Contract: hil_plant
 
-Status: draft (agents may start on it, per Blake 2026-10-29; Blake reviews it together with the results). After approval, a change needs a decision record.
+Status: **approved** (Blake, 2026-11-17; drafted by agent 2026-10-29). Open questions taken as proposed. A change now needs a decision record.
 Machine-readable copy: `hil_plant.yaml` (same interface and REQ ids).
 Sources: docs/plan/plan-revA.md "Pre-tapeout verification: FPGA HIL"; docs/power-system.md Part 1; docs/architecture.md (Q1..Q4 pin map); reference model hil/model/psumodel/plant.py.
 

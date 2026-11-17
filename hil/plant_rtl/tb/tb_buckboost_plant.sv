@@ -1,4 +1,4 @@
-// Contract testbench for buckboost_plant (docs/ai/contract-drafts/hil_plant.md), verifier side.
+// Contract testbench for buckboost_plant (docs/contracts/hil_plant.md), verifier side.
 //
 // Stimulus-file driven: plant_tb.py writes one row per run of constant inputs
 //     <n> <rst> <run> <q> <vin> <v_d> <k_l> <k_c> <r_l> <esr> <g_load> <i_load> <stride>

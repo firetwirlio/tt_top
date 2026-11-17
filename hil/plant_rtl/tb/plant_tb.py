@@ -5,7 +5,7 @@
     plant_tb.py check <dir>    read <dir>/dump.txt, print @@CHECK lines, exit 1 on any FAIL
 
 Both steps build the same deterministic test plan (build_plan), so check knows every cycle
-number gen used. Requirements: docs/ai/contract-drafts/hil_plant.md, REQ-hil_plant-01..13.
+number gen used. Requirements: docs/contracts/hil_plant.md, REQ-hil_plant-01..13.
 
 Reference: psumodel BuckBoostPlant (exact matrix exponential per interval) with the
 parameter values the codes decode to, fed the same gate stream delayed by the contract

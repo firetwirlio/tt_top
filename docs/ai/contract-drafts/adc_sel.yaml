@@ -1,0 +1,35 @@
+block: adc_sel
+status: draft
+approved_by: null
+approved_date: null
+sources:
+  - docs/decisions/D-20261117-sar-vout-only.md
+  - rtl/regmap/regmap.yaml
+  - hil/model/psumodel/adc.py
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async-assert sync-release}
+  latency_cycles: 1
+  ports:
+    - {name: clk, dir: in, width: 1}
+    - {name: rst_n, dir: in, width: 1}
+    - {name: adc_sel, dir: in, width: 1}
+    - {name: sar_code, dir: in, width: 8}
+    - {name: sar_valid, dir: in, width: 1}
+    - {name: ext_v, dir: in, width: 12}
+    - {name: ext_i, dir: in, width: 12}
+    - {name: ext_valid, dir: in, width: 1}
+    - {name: adc_v, dir: out, width: 12}
+    - {name: adc_i, dir: out, width: 12}
+    - {name: pair_valid, dir: out, width: 1}
+    - {name: adc_valid, dir: out, width: 1}
+  regmap_fields: [CTRL.adc_sel, ADC_V.code, ADC_I.code, STATUS.adc_valid]
+requirements:
+  - {id: REQ-adc_sel-01, text: "adc_v = sar_code*16 or ext_v per adc_sel; adc_i = ext_i", limits: {errors: 0, n_codes: 1000}}
+  - {id: REQ-adc_sel-02, text: "one pair_valid per fresh V and I, 1 clk after the second; none without fresh V", limits: {tolerance_clk: 0, extra_pairs: 0, missing_pairs: 0}}
+  - {id: REQ-adc_sel-03, text: "adc_v/adc_i change only with pair_valid", limits: {max_violations: 0}}
+  - {id: REQ-adc_sel-04, text: "adc_valid set by first pair; adc_sel change clears it and the fresh flags", limits: {max_violations: 0}}
+out_of_scope:
+  - SAR vs ext calibration
+  - Fault checks (protect)
+  - SAR_V/EXT_V/EXT_I register wiring (core_top)

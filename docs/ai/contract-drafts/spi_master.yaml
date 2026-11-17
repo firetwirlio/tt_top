@@ -1,0 +1,44 @@
+block: spi_master
+status: draft
+approved_by: null
+approved_date: null
+sources:
+  - docs/decisions/D-20261117-sar-vout-only.md
+  - docs/architecture.md#pin-map
+  - docs/power-system.md
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async-assert sync-release}
+  latency_cycles: 4
+  generics:
+    - {name: DIV, default: 3, desc: SCLK half-period in clk}
+  framing:
+    part_assumed: TI ADC124S101 / ADC122S101 class (open question Q1)
+    sclk_idle: high
+    words_per_frame: 2
+    sclk_per_word: 16
+    mosi_words: [0x0800, 0x0000]
+    miso_word: "4 leading zeros + D11..D0, channel addressed by the previous word"
+  ports:
+    - {name: clk, dir: in, width: 1}
+    - {name: rst_n, dir: in, width: 1}
+    - {name: sample_strobe, dir: in, width: 1}
+    - {name: miso_raw, dir: in, width: 1}
+    - {name: sclk, dir: out, width: 1}
+    - {name: cs_n, dir: out, width: 1}
+    - {name: mosi, dir: out, width: 1}
+    - {name: ext_v, dir: out, width: 12}
+    - {name: ext_i, dir: out, width: 12}
+    - {name: ext_valid, dir: out, width: 1}
+  regmap_fields: [EXT_V.code, EXT_I.code]
+requirements:
+  - {id: REQ-spi_master-01, text: "miso_raw through a 2-FF synchronizer", limits: {ff_stages: 2}}
+  - {id: REQ-spi_master-02, text: "sample_strobe starts a frame when idle; ignored during a frame", limits: {max_cycles: 2, extra_frames: 0}}
+  - {id: REQ-spi_master-03, text: "32 SCLK per frame, period 2*DIV, CS setup/hold >= DIV, SCLK idle high", limits: {tolerance_clk: 0}}
+  - {id: REQ-spi_master-04, text: "MOSI words 0x0800, 0x0000, change on falling edges only", limits: {bit_errors: 0}}
+  - {id: REQ-spi_master-05, text: "captures ext_v, ext_i with DOUT delay 0..2 clk", limits: {errors: 0, n_frames: 1000}}
+  - {id: REQ-spi_master-06, text: "ext_v/ext_i update together with one ext_valid", limits: {max_cycles: 4, torn_updates: 0}}
+out_of_scope:
+  - Channels 2 and 3 (Vin, Iin)
+  - Normalization, source select, fault checks
+  - ADC power-up sequencing

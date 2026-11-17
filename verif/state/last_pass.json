@@ -2,5 +2,7 @@
   "env.decisions_log": 1,
   "env.lint": 1,
   "env.regmap": 1,
+  "layout.harden.top": 14,
+  "layout.precheck.top": 1,
   "verif.runner.selftest": 18
 }

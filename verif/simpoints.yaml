@@ -85,3 +85,17 @@ simpoints:
     inputs: ["layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "scripts/export.sh", "scripts/precheck.sh"]
     set: full
     owner: blake
+
+  - id: hil.plant.contract
+    block: hil_plant
+    req_ids: [REQ-hil_plant-01, REQ-hil_plant-02, REQ-hil_plant-03, REQ-hil_plant-04,
+              REQ-hil_plant-05, REQ-hil_plant-06, REQ-hil_plant-07, REQ-hil_plant-08,
+              REQ-hil_plant-09, REQ-hil_plant-10, REQ-hil_plant-11, REQ-hil_plant-12,
+              REQ-hil_plant-13]
+    tool: xsim
+    command: hil/plant_rtl/tb/run_plant_tb.sh
+    limits: {}
+    runtime_est: 2m
+    inputs: ["hil/plant_rtl/*.vhd", "hil/plant_rtl/tb/*", "hil/model/psumodel/*"]
+    set: full
+    owner: blake

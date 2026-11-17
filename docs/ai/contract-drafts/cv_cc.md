@@ -25,7 +25,7 @@ Two integer PI loops: CV on `adc_v` and CC on `adc_i`. They are computed once pe
 | cc_active | out | 1 | STATUS.cc_active: the CC loop won the last update |
 | ss_done | out | 1 | STATUS.ss_done: vref = vset |
 
-Generics: `U_MAX` = 6950 (params.Format.u_max, D2 = 0.75 in boost at period 250); `MAC_MAX` = 100 clk (params.Controller.compute_clks).
+Generics: `U_MAX` = 7000 (params.Format.u_max; with d2 = u - F, F = 4000 at period 250, this gives D2 = 0.75 in boost); `MAC_MAX` = 100 clk (params.Controller.compute_clks).
 
 ## Arithmetic (one update; integers, `>>` is an arithmetic shift with floor)
 1. Soft start: if vref < vset then vref = min(vset, vref + ss_rate); if vref > vset then vref = max(vset, vref - ss_rate).
@@ -70,6 +70,6 @@ Equivalent model setup: `Format(kp_shift=8, ki_shift=12, kd=0, int_limit=2*INT_L
 ### Original questions
 - Q1 (needs Blake). INT_LIMIT is 12 bits (max 4095), but the integrator must reach about 7000 u-LSB, since boost runs at u up to 6950 (model `int_limit` 7000). Proposed: clamp = 2 * INT_LIMIT (2-LSB steps, range 0 to 8190), so INT_LIMIT = 3500 reproduces the model. The alternative is widening INT_LIMIT to 13 bits in regmap.yaml, which is a regmap change and needs a human.
 - Q2 (needs Blake). Gain scheduling with the regmap as it stands: one KP/KI set per loop for buck and buck-boost, and GAIN_BOOST as two shifts for boost. The model's tuned gains are buck (16, 8), bb (8, 8) and boost (32, 4). This encoding gives boost = (16<<1, 8>>1) = (32, 4) exactly, but forces bb to use the buck gains (16, 8) instead of (8, 8). Is bb at (16, 8) acceptable? It needs a model run (E1 in bb with KP 16). The alternative is adding registers.
-- Q3. Proposed: U_MAX is a generic (6950), not a register, so it's right only for PWM_PERIOD = 250. mode_fsm still clamps d2 at 0.75 for any period, so a wrong U_MAX costs only some anti-windup headroom.
+- Q3. Proposed: U_MAX is a generic (7000), not a register, so it's right only for PWM_PERIOD = 250. mode_fsm still clamps d2 at 0.75 for any period, so a wrong U_MAX costs only some anti-windup headroom.
 - Q4. Proposed: `run` includes "no fault latched", so a fault resets the loop and the next enable soft-starts from 0. This avoids winding up while the gates are held off.
 - Q5. Proposed: the CC loop reuses the CV arithmetic and GAIN_BOOST; CC gains get tuned separately (hil/model/README.md finding 3), with no structural change.

@@ -13,7 +13,7 @@ interface:
   reset: {name: rst_n, active: low, style: async-assert sync-release}
   latency_cycles: 100
   generics:
-    - {name: U_MAX, default: 6950, desc: controller output clamp, u-LSB (1/16 clk)}
+    - {name: U_MAX, default: 7000, desc: controller output clamp, u-LSB (1/16 clk)}
     - {name: MAC_MAX, default: 100, desc: max clk from pair_valid to u_valid}
   fixed_point:
     kp_shift: 8

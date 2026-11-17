@@ -1,0 +1,15 @@
+# LibreLane config: dummy_counter macro (11-01 gate, issue #3).
+# Netlist comes from scripts/vhdl2v.sh (make harden). Routing stops at met4 and the PDN is
+# single-layer so the macro can sit under the 2x2 analog template's met4 power stripes
+# (to be confirmed by Calvin against the template DEF).
+DESIGN_NAME: dummy_counter
+VERILOG_FILES: dir::../../../build/harden/dummy_counter/dummy_counter.v
+CLOCK_PORT: clk
+CLOCK_PERIOD: 20          # 50 MHz TT clock
+
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 90, 90]  # um; the real core targets ~22k-39k um2
+PL_TARGET_DENSITY_PCT: 55
+
+RT_MAX_LAYER: met4
+PDN_MULTILAYER: false

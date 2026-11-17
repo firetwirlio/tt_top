@@ -1,0 +1,3 @@
+# VHDL sources for this hardening run, in any order (scripts/harden.sh).
+rtl/src/dummy_counter/dummy_counter.vhd
+rtl/src/tt_um_cdbn_psu/tt_um_cdbn_psu.vhd

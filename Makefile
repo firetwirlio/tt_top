@@ -22,7 +22,10 @@ endif
 
 RUNNER := $(PY) verif/runner/run.py
 
-.PHONY: help setup check-env lint regmap quick full decisions-log
+.PHONY: help setup check-env lint regmap quick full decisions-log harden export precheck
+
+# Design to harden: a directory under layout/digital/ (the TT top cell by default).
+DESIGN ?= tt_um_cdbn_psu
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -55,12 +58,21 @@ quick: ## Fast sim-point subset (dev loop, agents)
 full: ## Every sim point in verif/simpoints.yaml (the PR gate); records check counts
 	$(RUNNER) --set full --record
 
+harden: ## LibreLane run for DESIGN (default: TT top cell); VHDL -> Verilog first
+	$(CTR) scripts/harden.sh $(DESIGN)
+
+export: ## Dry-run TT export of DESIGN into build/export (EXPORT_TO_TT=1 writes tt/; human gate)
+	scripts/export.sh $(DESIGN)
+
+precheck: ## TT precheck (pinned tt-support-tools) on build/export
+	$(CTR) scripts/precheck.sh $(DESIGN)
+
 decisions-log: ## Regenerate docs/decisions/LOG.md from the D-files
 	$(PY) scripts/decisions_log.py
 
 # --- not built yet ---------------------------------------------------------------
-NOT_IMPLEMENTED := sim-rtl sim-hil hil sim-analog sim-corners harden gl-sim sta drc lvs pex \
-                   sim-post fpga export precheck dashboard context
+NOT_IMPLEMENTED := sim-rtl sim-hil hil sim-analog sim-corners gl-sim sta drc lvs pex \
+                   sim-post fpga dashboard context
 
 .PHONY: $(NOT_IMPLEMENTED)
 $(NOT_IMPLEMENTED):

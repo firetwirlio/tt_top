@@ -64,13 +64,24 @@ simpoints:
     set: quick
     owner: both
 
-  - id: hil.model.selftest
-    block: model
+  - id: layout.harden.top
+    block: tt_top
     req_ids: []
-    tool: python
-    command: python3 hil/model/tests/test_model.py
-    limits: {min_checks: 11}
-    runtime_est: 5s
-    inputs: ["hil/model/psumodel/*", "hil/model/tests/*"]
-    set: quick
+    tool: librelane
+    command: make -s harden DESIGN=tt_um_cdbn_psu
+    limits: {min_checks: 14}
+    runtime_est: 15m
+    inputs: ["rtl/src/**", "layout/digital/tt_um_cdbn_psu/*", "layout/tt_template/*", "scripts/harden.sh", "scripts/vhdl2v.sh"]
+    set: full
+    owner: blake
+
+  - id: layout.precheck.top
+    block: tt_top
+    req_ids: []
+    tool: tt-precheck
+    command: make -s export && make -s precheck
+    limits: {min_checks: 1}
+    runtime_est: 3m
+    inputs: ["layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "scripts/export.sh", "scripts/precheck.sh"]
+    set: full
     owner: blake

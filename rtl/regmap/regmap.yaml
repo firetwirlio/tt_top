@@ -99,8 +99,8 @@ registers:
     addr: 0x0C
     desc: Mode FSM duty thresholds with hysteresis
     fields:
-      - {name: buck_bb, lsb: 0, width: 8, access: rw, reset: 0, desc: Buck to buck-boost threshold, tbd: "Units and reset from the Python model"}
-      - {name: bb_boost, lsb: 8, width: 8, access: rw, reset: 0, desc: Buck-boost to boost threshold, tbd: "Units and reset from the Python model"}
+      - {name: buck_bb, lsb: 0, width: 8, access: rw, reset: 25, desc: "Buck-leg off margin in counts (mode_fsm contract, Blake 2026-11-17)"}
+      - {name: bb_boost, lsb: 8, width: 8, access: rw, reset: 50, desc: "Buck-boost span in counts (mode_fsm contract, Blake 2026-11-17)"}
 
   - name: WDOG_MAX
     addr: 0x0D

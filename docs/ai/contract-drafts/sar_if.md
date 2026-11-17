@@ -43,7 +43,11 @@ Generics:
 - Normalizing the code to 12 bits, and source selection (adc_sel).
 - SAR offset and gain calibration, and the SAR's 0.6 to 1.8 V input range (board front end, firmware).
 
-## Open questions for the approver
+## Questions (2026-11-17)
+- Q1/Q2: asked Calvin on issue #6. Build with the proposed defaults (START_W generic = 1, DONE >= 3 clk) until he answers; the port list doesn't change either way.
+- Q3: accepted as proposed (Blake).
+
+### Original questions
 - Q1 (Calvin). What does SUNSAR_CAPT8B_CV's ENABLE need: a rising edge, a minimum high time, or a level held until DONE? Proposed: a pulse `START_W` clk wide, default 1 clk (20 ns), per architecture.md. If it needs a level, `START_W` goes up or the pulse is held until capture. The port list doesn't change.
 - Q2 (Calvin). Does DONE go low by itself before the next ENABLE, and is D<7:0> stable for the whole time DONE is high? REQ-03 assumes DONE is high for >= 3 clk with stable data. REQ-04 covers DONE stuck high.
 - Q3. Proposed: a timeout (REQ-04) only skips that period's sample. It latches no fault and sets no status bit. adc_sel then issues no pair that period, so the loop holds its last output. A dead SAR would freeze CV, but OVP wouldn't trip (it sees the same code). Accept this for rev A?

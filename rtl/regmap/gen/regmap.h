@@ -123,7 +123,7 @@
 
 /* 0x0C MODE_HYST: Mode FSM duty thresholds with hysteresis */
 #define REG_MODE_HYST_ADDR 0x0Cu
-#define REG_MODE_HYST_RESET 0x0000u
+#define REG_MODE_HYST_RESET 0x3219u
 #define REG_MODE_HYST_BUCK_BB_LSB 0u
 #define REG_MODE_HYST_BUCK_BB_WIDTH 8u
 #define REG_MODE_HYST_BUCK_BB_MASK 0x00FFu

@@ -106,12 +106,12 @@ REGS = {
     },
     'MODE_HYST': {
         'addr': 0x0C,
-        'reset': 0x0000,
+        'reset': 0x3219,
         'shadow': False,
         'locked': False,
         'fields': {
-            'buck_bb': {'lsb': 0, 'width': 8, 'access': 'rw', 'reset': 0x0},
-            'bb_boost': {'lsb': 8, 'width': 8, 'access': 'rw', 'reset': 0x0},
+            'buck_bb': {'lsb': 0, 'width': 8, 'access': 'rw', 'reset': 0x19},
+            'bb_boost': {'lsb': 8, 'width': 8, 'access': 'rw', 'reset': 0x32},
         },
     },
     'WDOG_MAX': {

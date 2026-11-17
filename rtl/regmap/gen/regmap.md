@@ -31,8 +31,8 @@
 |  |  |  | [13:4] | integer | RW | 0x0 | Integer duty in clk counts |
 | 0x0B | DEADTIME | shadow, locked | [4:0] | rise | RW | 0x5 | Rising-edge dead time in clk (20 ns steps) (TBD: Reset 5 (100 ns) proposed) |
 |  |  |  | [9:5] | fall | RW | 0x5 | Falling-edge dead time in clk (20 ns steps) (TBD: Reset 5 (100 ns) proposed) |
-| 0x0C | MODE_HYST |  | [7:0] | buck_bb | RW | 0x0 | Buck to buck-boost threshold (TBD: Units and reset from the Python model) |
-|  |  |  | [15:8] | bb_boost | RW | 0x0 | Buck-boost to boost threshold (TBD: Units and reset from the Python model) |
+| 0x0C | MODE_HYST |  | [7:0] | buck_bb | RW | 0x19 | Buck-leg off margin in counts (mode_fsm contract, Blake 2026-11-17) |
+|  |  |  | [15:8] | bb_boost | RW | 0x32 | Buck-boost span in counts (mode_fsm contract, Blake 2026-11-17) |
 | 0x0D | WDOG_MAX | locked | [11:0] | max_on | RW | 0xFFF | Max gate high time in clk counts (TBD: Width 12 proposed (> one 10-bit period)) |
 | 0x10 | VSET |  | [11:0] | code | RW | 0x0 | Vout target as a 12-bit ADC code (TBD: Codes normalized to 12 bits (SAR left-aligned) proposed) |
 | 0x11 | ISET |  | [11:0] | code | RW | 0x0 | Iout limit as a 12-bit ADC code (TBD: Codes normalized to 12 bits proposed) |

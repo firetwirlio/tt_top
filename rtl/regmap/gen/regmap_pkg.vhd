@@ -134,7 +134,7 @@ package regmap_pkg is
 
   -- 0x0C MODE_HYST: Mode FSM duty thresholds with hysteresis
   constant ADDR_MODE_HYST : std_logic_vector(6 downto 0) := "0001100";
-  constant MODE_HYST_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
+  constant MODE_HYST_RESET    : std_logic_vector(15 downto 0) := "0011001000011001";
   constant MODE_HYST_RW_MASK  : std_logic_vector(15 downto 0) := "1111111111111111";
   constant MODE_HYST_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant MODE_HYST_SHADOW   : boolean := false;

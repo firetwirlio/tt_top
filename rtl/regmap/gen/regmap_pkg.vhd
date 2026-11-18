@@ -33,7 +33,7 @@ package regmap_pkg is
   -- 0x02 CTRL: Global control
   constant ADDR_CTRL : std_logic_vector(6 downto 0) := "0000010";
   constant CTRL_RESET    : std_logic_vector(15 downto 0) := "0000000000100000";
-  constant CTRL_RW_MASK  : std_logic_vector(15 downto 0) := "0000000001111111";
+  constant CTRL_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000111111";
   constant CTRL_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant CTRL_SHADOW   : boolean := false;
   constant CTRL_LOCKED   : boolean := false;
@@ -47,8 +47,6 @@ package regmap_pkg is
   constant CTRL_ADC_SEL_W   : natural := 1;
   constant CTRL_DITHER_EN_LSB : natural := 5;
   constant CTRL_DITHER_EN_W   : natural := 1;
-  constant CTRL_PUF_EN_LSB : natural := 6;
-  constant CTRL_PUF_EN_W   : natural := 1;
 
   -- 0x03 STATUS: Faults (sticky, write 1 to clear) and live state
   constant ADDR_STATUS : std_logic_vector(6 downto 0) := "0000011";
@@ -69,8 +67,6 @@ package regmap_pkg is
   constant STATUS_FAULT_KILL_W   : natural := 1;
   constant STATUS_MODE_CUR_LSB : natural := 5;
   constant STATUS_MODE_CUR_W   : natural := 2;
-  constant STATUS_CC_ACTIVE_LSB : natural := 7;
-  constant STATUS_CC_ACTIVE_W   : natural := 1;
   constant STATUS_SS_DONE_LSB : natural := 8;
   constant STATUS_SS_DONE_W   : natural := 1;
   constant STATUS_ADC_VALID_LSB : natural := 9;
@@ -134,7 +130,7 @@ package regmap_pkg is
 
   -- 0x0C MODE_HYST: Mode FSM duty thresholds with hysteresis
   constant ADDR_MODE_HYST : std_logic_vector(6 downto 0) := "0001100";
-  constant MODE_HYST_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
+  constant MODE_HYST_RESET    : std_logic_vector(15 downto 0) := "0011001000011001";
   constant MODE_HYST_RW_MASK  : std_logic_vector(15 downto 0) := "1111111111111111";
   constant MODE_HYST_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant MODE_HYST_SHADOW   : boolean := false;
@@ -164,16 +160,6 @@ package regmap_pkg is
   constant VSET_CODE_LSB : natural := 0;
   constant VSET_CODE_W   : natural := 12;
 
-  -- 0x11 ISET: CC limit (firmware also lowers it for the PD input limit)
-  constant ADDR_ISET : std_logic_vector(6 downto 0) := "0010001";
-  constant ISET_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant ISET_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
-  constant ISET_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant ISET_SHADOW   : boolean := false;
-  constant ISET_LOCKED   : boolean := false;
-  constant ISET_CODE_LSB : natural := 0;
-  constant ISET_CODE_W   : natural := 12;
-
   -- 0x12 KP_V: CV proportional gain
   constant ADDR_KP_V : std_logic_vector(6 downto 0) := "0010010";
   constant KP_V_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
@@ -193,26 +179,6 @@ package regmap_pkg is
   constant KI_V_LOCKED   : boolean := false;
   constant KI_V_GAIN_LSB : natural := 0;
   constant KI_V_GAIN_W   : natural := 8;
-
-  -- 0x14 KP_I: CC proportional gain
-  constant ADDR_KP_I : std_logic_vector(6 downto 0) := "0010100";
-  constant KP_I_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KP_I_RW_MASK  : std_logic_vector(15 downto 0) := "0000000011111111";
-  constant KP_I_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KP_I_SHADOW   : boolean := false;
-  constant KP_I_LOCKED   : boolean := false;
-  constant KP_I_GAIN_LSB : natural := 0;
-  constant KP_I_GAIN_W   : natural := 8;
-
-  -- 0x15 KI_I: CC integral gain
-  constant ADDR_KI_I : std_logic_vector(6 downto 0) := "0010101";
-  constant KI_I_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KI_I_RW_MASK  : std_logic_vector(15 downto 0) := "0000000011111111";
-  constant KI_I_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KI_I_SHADOW   : boolean := false;
-  constant KI_I_LOCKED   : boolean := false;
-  constant KI_I_GAIN_LSB : natural := 0;
-  constant KI_I_GAIN_W   : natural := 8;
 
   -- 0x16 GAIN_BOOST: Gain set select / scale for boost mode (gain scheduling)
   constant ADDR_GAIN_BOOST : std_logic_vector(6 downto 0) := "0010110";
@@ -318,16 +284,6 @@ package regmap_pkg is
   constant SAR_V_CODE_LSB : natural := 0;
   constant SAR_V_CODE_W   : natural := 8;
 
-  -- 0x20 SAR_I: Latest on-chip SAR code, channel 1 (Iout)
-  constant ADDR_SAR_I : std_logic_vector(6 downto 0) := "0100000";
-  constant SAR_I_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant SAR_I_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant SAR_I_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant SAR_I_SHADOW   : boolean := false;
-  constant SAR_I_LOCKED   : boolean := false;
-  constant SAR_I_CODE_LSB : natural := 0;
-  constant SAR_I_CODE_W   : natural := 8;
-
   -- 0x21 EXT_V: Latest external ADC code, Vout
   constant ADDR_EXT_V : std_logic_vector(6 downto 0) := "0100001";
   constant EXT_V_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
@@ -375,50 +331,6 @@ package regmap_pkg is
   constant RAW_IN_HW_KILL_N_W   : natural := 1;
   constant RAW_IN_TEST_MODE_LSB : natural := 3;
   constant RAW_IN_TEST_MODE_W   : natural := 1;
-
-  -- 0x28 PUF_CTRL: PUF measurement control
-  constant ADDR_PUF_CTRL : std_logic_vector(6 downto 0) := "0101000";
-  constant PUF_CTRL_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CTRL_RW_MASK  : std_logic_vector(15 downto 0) := "0000001111111111";
-  constant PUF_CTRL_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CTRL_SHADOW   : boolean := false;
-  constant PUF_CTRL_LOCKED   : boolean := false;
-  constant PUF_CTRL_START_LSB : natural := 0;
-  constant PUF_CTRL_START_W   : natural := 1;
-  constant PUF_CTRL_PAIR_SEL_LSB : natural := 1;
-  constant PUF_CTRL_PAIR_SEL_W   : natural := 5;
-  constant PUF_CTRL_GATE_TIME_LSB : natural := 6;
-  constant PUF_CTRL_GATE_TIME_W   : natural := 4;
-
-  -- 0x29 PUF_CNT_A: PUF counter A
-  constant ADDR_PUF_CNT_A : std_logic_vector(6 downto 0) := "0101001";
-  constant PUF_CNT_A_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_A_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_A_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_A_SHADOW   : boolean := false;
-  constant PUF_CNT_A_LOCKED   : boolean := false;
-  constant PUF_CNT_A_COUNT_LSB : natural := 0;
-  constant PUF_CNT_A_COUNT_W   : natural := 16;
-
-  -- 0x2A PUF_CNT_B: PUF counter B
-  constant ADDR_PUF_CNT_B : std_logic_vector(6 downto 0) := "0101010";
-  constant PUF_CNT_B_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_B_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_B_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_B_SHADOW   : boolean := false;
-  constant PUF_CNT_B_LOCKED   : boolean := false;
-  constant PUF_CNT_B_COUNT_LSB : natural := 0;
-  constant PUF_CNT_B_COUNT_W   : natural := 16;
-
-  -- 0x2B PUF_RESP: PUF response bits
-  constant ADDR_PUF_RESP : std_logic_vector(6 downto 0) := "0101011";
-  constant PUF_RESP_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_RESP_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_RESP_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_RESP_SHADOW   : boolean := false;
-  constant PUF_RESP_LOCKED   : boolean := false;
-  constant PUF_RESP_RESP_LSB : natural := 0;
-  constant PUF_RESP_RESP_W   : natural := 16;
 
   -- 0x30 DBG_MUX: Debug mux select for uio[7:1]
   constant ADDR_DBG_MUX : std_logic_vector(6 downto 0) := "0110000";

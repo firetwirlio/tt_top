@@ -1,4 +1,4 @@
-// protect contract testbench (docs/ai/contract-drafts/protect.md, REQ-protect-01..07, answers
+// protect contract testbench (docs/contracts/protect.md, REQ-protect-01..07, answers
 // recorded 2026-11-17: N = 2). Written from the contract only; the DUT is a black box. Prints
 // one "@@CHECK REQ-protect-NN.<name> PASS|FAIL value=<n>" line per check (value = error count
 // unless stated) and "tb: ..." detail lines for the first failures.

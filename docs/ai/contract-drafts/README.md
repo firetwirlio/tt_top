@@ -8,4 +8,3 @@ files to `docs/contracts/`. From then on the runner requires a sim point for eve
 |---|---|---|
 | gate_safety | [gate_safety.md](gate_safety.md) | answered 11-17; approve when its sim points land |
 | regfile | [regfile.md](regfile.md) | answered 11-17; approve when its sim points land |
-| protect | [protect.md](protect.md) | answered 11-17; approve when its sim points land |

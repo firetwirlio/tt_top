@@ -1,5 +1,5 @@
 // gate_safety contract testbench (docs/ai/contract-drafts/gate_safety.md, REQ-gate_safety-01..12,
-// answers recorded 2026-11-17). Written from the contract only; the DUT is a black box. Prints
+// answers recorded 2026-11-17 and 2026-11-18). Written from the contract only; the DUT is a black box. Prints
 // one "@@CHECK REQ-gate_safety-NN.<name> PASS|FAIL value=<n>" line per check (value = error
 // count unless stated) and "tb: ..." detail lines for the first failures.
 //
@@ -10,8 +10,8 @@
 //     A continuous monitor checks exactly this whenever any input or output changes (10 ps
 //     settle), in every test, with or without clock edges.
 //   - fault_n = ~(fault_kill | fault_ocp | fault_wdog | fault_in), combinationally, while
-//     rst_n = 1. While rst_n = 0 fault_n is not checked ("all outputs low" vs "fault_n low while
-//     a fault is latched" is a contract question); q and the three flags must be 0.
+//     rst_n = 1. While rst_n = 0, fault_n = 0 combinationally (REQ-01, answered 11-18), and q and
+//     the three flags must be 0.
 //   - REQ-07/08: a pin low at 3 consecutive clk rising edges sets the flag by the falling edge
 //     after the 3rd of those edges. A flag may only rise if its pin was low at some time in the
 //     last 4 clk (no spurious set, e.g. synchronizers reset to the asserted level).
@@ -22,7 +22,8 @@
 //   - REQ-09: the watchdog counts rising clk edges at which q[0] (or q[2]) is 1, consecutively,
 //     each gate on its own counter. With q[0] rising just after edge 0 and staying high,
 //     fault_wdog is 0 after edges 1..wdog_max and 1 after edge wdog_max + 1 (exact), and q is
-//     0000 from that edge on. Q2 and Q4 never trip it (answered Q3).
+//     0000 from that edge on. Q2 and Q4 never trip it (answered Q3). wdog_max = 0 is not an off
+//     value: the trip is after edge 1 (answered 11-18).
 //
 // Stimulus timing: synchronous inputs (pwm_q, ena, enable, fault_in, clears) change 1 ns after a
 // rising edge; asynchronous ones (pins, rst_n assertion) at a random integer ns 1..18 after a
@@ -80,6 +81,7 @@ module tb_gate_safety;
     // ---------------------------------------------------------------- continuous monitor
     // Evaluated 10 ps after every change of any DUT input or output, for the whole run.
     int mon_n = 0, mon_overlap = 0, mon_off = 0, mon_follow = 0, mon_faultn = 0, mon_rstflags = 0;
+    int mon_rstfaultn = 0;
     event chk_e;
     always @(q or pwm_q or rst_n or ena or hw_kill_n_raw or ocp_n_raw or enable or fault_in
              or fault_kill or fault_ocp or fault_wdog or fault_n)
@@ -111,6 +113,10 @@ module tb_gate_safety;
                 mon_rstflags++;
                 detail({"REQ-01 flag set in reset: ", st()});
             end
+            if (fault_n !== 1'b0) begin
+                mon_rstfaultn++;
+                detail({"REQ-01 fault_n not 0 in reset: ", st()});
+            end
         end else if (fault_n !== ~(flags | fault_in)) begin
             mon_faultn++;
             detail({"REQ-10 fault_n: ", st()});
@@ -119,7 +125,7 @@ module tb_gate_safety;
 
     // Snapshot of the monitor counters, to attribute monitor errors to one test.
     function automatic int mon_sum();
-        return mon_overlap + mon_off + mon_follow + mon_faultn + mon_rstflags;
+        return mon_overlap + mon_off + mon_follow + mon_faultn + mon_rstflags + mon_rstfaultn;
     endfunction
 
     // ---------------------------------------------------------------- helpers
@@ -173,6 +179,17 @@ module tb_gate_safety;
             if (q !== 4'b0000) begin
                 err++;
                 detail({"q not low while forced: ", st()});
+            end
+        end
+    endtask
+
+    // fault_n must be 0 for the whole window (reset held, REQ-01)
+    task automatic poll_fault_n_low(input real dur, inout int err);
+        for (real t = 0; t < dur; t += 0.5) begin
+            #0.5;
+            if (fault_n !== 1'b0) begin
+                err++;
+                detail({"REQ-01 fault_n not 0 in reset: ", st()});
             end
         end
     endtask
@@ -382,7 +399,7 @@ module tb_gate_safety;
         process::self().srandom(20261117);
 
         // ============ REQ-01: q and flags low in reset, from time 0, with the clock running
-        e = 0; e2 = 0;
+        e = 0; e2 = 0; e3 = 0;
         ena = 1; enable = 1;
         fork
             begin
@@ -392,10 +409,12 @@ module tb_gate_safety;
                 end
             end
             poll_zero(8 * TCLK, e);
+            poll_fault_n_low(8 * TCLK, e3);
         join
         if (fault_kill !== 1'b0 || fault_ocp !== 1'b0 || fault_wdog !== 1'b0) e2++;
         check("REQ-gate_safety-01.reset_with_clock", e == 0, e);
         check("REQ-gate_safety-01.flags_low_in_reset", e2 == 0, e2);
+        check("REQ-gate_safety-01.fault_n_low_in_reset_with_clock", e3 == 0, e3);
 
         // ============ REQ-05: after reset q stays 0 until enable; no spurious fault
         m0 = mon_sum();
@@ -446,7 +465,7 @@ module tb_gate_safety;
         // ============ REQ-01..04, REQ-05 (enable), REQ-10 (fault_in): combinational, clock stopped
         begin
             automatic int er [6] = '{0, 0, 0, 0, 0, 0};    // rst_n, ena, kill, ocp, enable, fault_in
-            automatic int rel = 0, fn = 0;
+            automatic int rel = 0, fn = 0, rfn = 0;
             for (int t = 0; t < 6; t++)
                 for (int p = 1; p < 16; p++) begin
                     if (il(4'(p)) == 4'b0000) continue;
@@ -463,8 +482,10 @@ module tb_gate_safety;
                     #0.1;
                     if (q !== 4'b0000) begin er[t]++; detail($sformatf("term %0d, no clock: %s", t, st())); end
                     if (t == 5 && fault_n !== 1'b0) fn++;
+                    if (t == 0 && fault_n !== 1'b0) begin rfn++; detail({"REQ-01 fault_n in reset, no clock: ", st()}); end
                     #2;
                     if (q !== 4'b0000) er[t]++;
+                    if (t == 0 && fault_n !== 1'b0) rfn++;
                     case (t)
                         0: rst_n = 1;
                         1: ena = 1;
@@ -479,6 +500,7 @@ module tb_gate_safety;
                     if (t == 5 && fault_n !== 1'b1) fn++;
                 end
             check("REQ-gate_safety-01.no_clock", er[0] == 0, er[0]);
+            check("REQ-gate_safety-01.fault_n_low_no_clock", rfn == 0, rfn);
             check("REQ-gate_safety-02.no_clock", er[1] == 0, er[1]);
             check("REQ-gate_safety-03.no_clock", er[2] == 0, er[2]);
             check("REQ-gate_safety-04.no_clock", er[3] == 0, er[3]);
@@ -492,6 +514,7 @@ module tb_gate_safety;
         // ============ REQ-02..04, REQ-01: with the clock running and random pwm_q; random phase
         begin
             automatic int er [4] = '{0, 0, 0, 0};          // rst_n, ena, kill, ocp
+            automatic int rfn_clk = 0;
             for (int t = 0; t < 4; t++)
                 for (int r = 0; r < 12; r++) begin
                     automatic int ph = $urandom_range(18, 1);
@@ -508,6 +531,7 @@ module tb_gate_safety;
                     endcase
                     fork
                         poll_zero(n * TCLK - 0.5, er[t]);
+                        if (t == 0) poll_fault_n_low(n * TCLK - 0.5, rfn_clk);
                         repeat (n) begin
                             edge_plus(1);
                             pwm_q = 4'($urandom());
@@ -523,6 +547,7 @@ module tb_gate_safety;
                     if (t == 0) begin enable = 1; end
                 end
             check("REQ-gate_safety-01.with_clock", er[0] == 0, er[0]);
+            check("REQ-gate_safety-01.fault_n_low_with_clock", rfn_clk == 0, rfn_clk);
             check("REQ-gate_safety-02.with_clock", er[1] == 0, er[1]);
             check("REQ-gate_safety-03.with_clock", er[2] == 0, er[2]);
             check("REQ-gate_safety-04.with_clock", er[3] == 0, er[3]);
@@ -672,6 +697,7 @@ module tb_gate_safety;
         // ============ REQ-09: watchdog trip count, exact, for several wdog_max and patterns
         begin
             automatic int dev_max = 0, nerr = 0, qe = 0, exempt = 0, resets = 0, own = 0, cont = 0, sticky = 0, clr = 0;
+            automatic int z_err = 0, z_n = 0;
             automatic int ms [10] = '{0, 1, 2, 3, 5, 17, 64, 250, 1023, 4095};
             automatic logic [3:0] pp [5] = '{4'b0001, 4'b0100, 4'b0101, 4'b1001, 4'b0110};
             clear_all();
@@ -681,6 +707,13 @@ module tb_gate_safety;
                     pats.delete();
                     rep(pats, pp[b], ms[a] + 3);
                     wdog_seq(ms[a], pats, trip, qe);
+                    if (ms[a] == 0) begin
+                        z_n++;
+                        if (trip != 1) begin
+                            z_err++;
+                            detail($sformatf("REQ-09 wdog_max 0 pwm_q %b: trip after edge %0d, expected 1", pp[b], trip));
+                        end
+                    end
                     if (trip != ms[a] + 1) begin
                         nerr++;
                         detail($sformatf("REQ-09 wdog_max %0d pwm_q %b: trip after edge %0d, expected %0d", ms[a], pp[b], trip, ms[a] + 1));
@@ -698,6 +731,7 @@ module tb_gate_safety;
                     if (fault_wdog !== 1'b0 || fault_n !== 1'b1) clr++;
                 end
             check("REQ-gate_safety-09.trip_at_max_plus_1", nerr == 0, nerr);
+            check("REQ-gate_safety-09.wdog_max_0_trips_after_1_clk", z_err == 0 && z_n == 5, z_err);
             check("REQ-gate_safety-09.trip_deviation_clk", dev_max == 0, dev_max);
             check("REQ-gate_safety-09.q_follows_then_forced_low", qe == 0, qe);
             check("REQ-gate_safety-09.sticky_until_clear", sticky == 0, sticky);
@@ -886,6 +920,7 @@ module tb_gate_safety;
         check("REQ-gate_safety-10.whole_run_fault_n", mon_faultn == 0, mon_faultn);
         check("REQ-gate_safety-12.whole_run_follows", mon_follow == 0, mon_follow);
         check("REQ-gate_safety-01.whole_run_flags_low_in_reset", mon_rstflags == 0, mon_rstflags);
+        check("REQ-gate_safety-01.whole_run_fault_n_low_in_reset", mon_rstfaultn == 0, mon_rstfaultn);
         check("REQ-gate_safety-12.monitor_evaluations", mon_n > 10000, mon_n);
 
         $display("tb: done, %0d failing checks", fails);

@@ -173,7 +173,7 @@ simpoints:
     block: regfile
     req_ids: [REQ-regfile-01, REQ-regfile-02, REQ-regfile-03, REQ-regfile-04, REQ-regfile-05,
               REQ-regfile-06, REQ-regfile-07, REQ-regfile-08, REQ-regfile-09, REQ-regfile-10,
-              REQ-regfile-11]
+              REQ-regfile-11, REQ-regfile-12]
     tool: xsim
     command: rtl/tb/regfile/run_regfile_tb.sh
     limits: {}

@@ -7,9 +7,10 @@
 The block holds the register table (address, reset, access masks, shadow, locked), the RO input
 signals and applied-value outputs the bench connects, the DUT instance and helper functions.
 
-Port naming the bench assumes (the contract says "per register" only; see the PR):
+Port naming (pinned in the regfile contract draft, 2026-11-17):
   - RO registers other than ID and STATUS: one input per field, <reg>_<field> (lower case),
-    field width. STATUS RO bits come in on status_live; ID is constant.
+    field width. STATUS RO bits come in on status_live, STATUS W1C bits on status_flags; ID is
+    constant.
   - Applied values: one output per field of the shadow registers and VSET, <reg>_<field>,
     field width. VSET's is the clamped value min(VSET, OVP_LIM). Other RW outputs exist in the
     DUT but this bench leaves them unconnected.
@@ -96,7 +97,7 @@ def gen():
 
     conns = [".clk(clk)", ".rst_n(rst_n)", ".wr_en(wr_en)", ".rd_en(rd_en)", ".addr(addr)",
              ".wr_data(wr_data)", ".rd_data(rd_data)", ".period_end(period_end)",
-             ".status_set(status_set)", ".status_live(status_live)", ".enabled(enabled)",
+             ".status_flags(status_flags)", ".status_live(status_live)", ".enabled(enabled)",
              ".clear_strobes(clear_strobes)"]
     conns += [f".{sig(r, f)}({sig(r, f)})" for r in ro_regs + ap_regs for f in r["fields"]]
     out.append("    regfile dut (")

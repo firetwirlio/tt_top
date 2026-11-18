@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# regfile contract testbench (REQ-regfile-01..11): compile the DUT (every
+# regfile contract testbench (REQ-regfile-01..12): compile the DUT (every
 # rtl/src/regfile/*.vhd, black box) and tb_regfile.sv, run xsim. Outputs go to
 # build/regfile_tb/. Prints @@CHECK lines (verif/runner protocol); exits non-zero on any FAIL,
 # a tool error or a missing DUT. REGFILE_SRC overrides the DUT source directory (mutation runs).

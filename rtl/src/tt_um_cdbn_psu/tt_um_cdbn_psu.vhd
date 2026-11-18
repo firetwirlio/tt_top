@@ -1,6 +1,9 @@
 -- TT top level for the 2x2 analog template. Port names and widths follow tt/src/project.v
--- (power pins come from the PDN, not from this netlist), except ua (see the port comment). For the 11-01 gate it only wraps
--- dummy_counter; core_top replaces it once the RTL exists.
+-- (power pins come from the PDN, not from this netlist), except ua (see the port comment).
+-- No logic of its own (contract: docs/ai/contract-drafts/core_top.md): TT ports go straight
+-- to core_top. The sar_* ports go to the SAR macro once its LEF is integrated (Calvin,
+-- D-20261109-floorplan-budget); until then sar_done/sar_data are tied 0 and sar_start/sar_ch
+-- are left open, so sar_if only ever times out. ua is not connected inside yet.
 -- Name tt_um_cdbn_psu is a placeholder until top_module is set in tt/info.yaml.
 library ieee;
 use ieee.std_logic_1164.all;
@@ -22,16 +25,13 @@ entity tt_um_cdbn_psu is
 end entity tt_um_cdbn_psu;
 
 architecture rtl of tt_um_cdbn_psu is
-  signal ui_mix : std_logic_vector(7 downto 0);
 begin
-  -- Dummy only: ua(0) and ua(1) (the two paid analog pins) feed digital inputs so that
-  -- precheck sees metal on them. Nothing drives ua; ua(2..7) stay unconnected. The SAR
-  -- macro takes over ua(0..1) when it is integrated.
-  ui_mix <= ui_in(7 downto 4) & (ui_in(3) xor ua(1)) & (ui_in(2) xor ua(0)) & ui_in(1 downto 0);
-
-  core : entity work.dummy_counter
+  core : entity work.core_top
     port map (
-      clk => clk, rst_n => rst_n, ena => ena, ui_in => ui_mix, uo_out => uo_out,
-      uio_in => uio_in, uio_out => uio_out, uio_oe => uio_oe
+      clk => clk, rst_n => rst_n, ena => ena,
+      ui_in => ui_in, uo_out => uo_out,
+      uio_in => uio_in, uio_out => uio_out, uio_oe => uio_oe,
+      sar_start => open, sar_ch => open,
+      sar_done => '0', sar_data => (others => '0')
     );
 end architecture rtl;

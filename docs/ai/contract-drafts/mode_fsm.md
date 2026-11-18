@@ -55,7 +55,7 @@ Generic: `HYST` = 40 u-LSB (model `Mapping.hyst` 0.01 x 16 x 250).
 | REQ-mode_fsm-04 | With `loop_en` = 0, d1 = `duty_buck`, d2 = `duty_boost` and `mode_cur` = 0, independent of `u`, `u_valid` and `run`. | 0 errors |
 | REQ-mode_fsm-05 | In closed loop with `run` = 0, d1 = d2 = 0 within 2 clk, and the auto state returns to buck. | <= 2 clk |
 | REQ-mode_fsm-06 | d1, d2 and `mode_cur` change only <= 2 clk after a `u_valid` (closed loop), all in the same clk. They never change between updates. | 0 torn updates |
-| REQ-mode_fsm-07 | `duty_act` = `u` (zero-extended) after each closed-loop update, and = `duty_buck` in open loop. | 0 errors |
+| REQ-mode_fsm-07 | In closed loop `duty_act` follows the `u` port directly (zero-extended, not latched; cv_cc changes `u` only on `u_valid`), and = `duty_buck` in open loop. Issue #40: live reading (Blake, 2026-11-18). | 0 errors |
 
 ## Out of scope
 - PWM generation, dead time and dither (dpwm). Gate interlock and watchdog (gate_safety).

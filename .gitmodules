@@ -1,3 +1,6 @@
 [submodule "tt"]
 	path = tt
 	url = git@github.com:firetwirlio/CDBN-TTO-SKY26D-analog.git
+[submodule "ip/general-cores"]
+	path = ip/general-cores
+	url = https://gitlab.com/ohwr/project/general-cores.git

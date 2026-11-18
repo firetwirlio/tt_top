@@ -10,7 +10,7 @@ at the buck gains (16, 8) (checked in hil/model/README.md, finding 4) and boost 
 from .controller import int_clamp, mode_gains
 
 KP_V, KI_V = 16, 8
-KP_I, KI_I = 16, 8          # CC reuses the CV gains for now (README finding 3)
+KP_I, KI_I = 16, 8          # legacy CC loop only (not in silicon since D-20261118-area-cuts)
 GAIN_BOOST = 0x11           # GAIN_BOOST.scale: KP << 1, KI >> 1 in boost
 INT_LIMIT = 3500            # INT_LIMIT.limit: clamp 2 * 3500 = 7000 u-LSB (Format.int_limit)
 

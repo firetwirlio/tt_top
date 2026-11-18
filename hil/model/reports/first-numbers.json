@@ -652,9 +652,9 @@
    "final_mode": "buck",
    "ss_overshoot": 0.0212,
    "lc_pp": 0.011,
-   "dip": 1.5943,
-   "peak": 1.447,
-   "settle_ms": 0.46,
+   "dip": 1.4591,
+   "peak": 1.4299,
+   "settle_ms": 0.965,
    "sse": 0.0147,
    "stable": true
   },
@@ -665,11 +665,11 @@
    "final_mode": "buck",
    "ss_overshoot": 0.0259,
    "lc_pp": 0.0177,
-   "dip": 2.0831,
-   "peak": 1.4503,
-   "settle_ms": 9.945,
+   "dip": 1.321,
+   "peak": 1.308,
+   "settle_ms": 0.455,
    "sse": 0.0157,
-   "stable": false
+   "stable": true
   },
   {
    "kp": 64,
@@ -678,11 +678,11 @@
    "final_mode": "buck",
    "ss_overshoot": 0.033,
    "lc_pp": 0.03,
-   "dip": 2.7308,
-   "peak": 0.8242,
-   "settle_ms": 10.0,
+   "dip": 1.1031,
+   "peak": 1.1346,
+   "settle_ms": 0.38,
    "sse": 0.0195,
-   "stable": false
+   "stable": true
   },
   {
    "kp": 128,
@@ -691,23 +691,114 @@
    "final_mode": "buck",
    "ss_overshoot": 0.036,
    "lc_pp": 0.0307,
-   "dip": 2.7169,
-   "peak": 0.9335,
-   "settle_ms": 9.97,
+   "dip": 1.0643,
+   "peak": 1.1117,
+   "settle_ms": 0.195,
    "sse": 0.0216,
-   "stable": false
+   "stable": true
   }
  ],
- "e4": {
-  "cc_engaged": true,
-  "i_reg_mean": 2.0684,
-  "i_reg_pp": 0.4031,
-  "i_peak_after_step": 4.034,
-  "v_cc": 6.207,
-  "v_overshoot_on_release": 0.005,
-  "v_back_mean": 11.947,
-  "cv_restored": true
- },
+ "e4": [
+  {
+   "case": "fw ratio, poll 5",
+   "i_peak": 4.37,
+   "t_10pct_ms": 5.29,
+   "i_min": 2.027,
+   "i_end_mean": 2.032,
+   "i_end_pp": 0.013,
+   "v_cc": 6.1,
+   "v_overshoot_on_release": -0.021,
+   "v_back_mean": 11.921
+  },
+  {
+   "case": "fw ratio, poll 10",
+   "i_peak": 4.37,
+   "t_10pct_ms": 5.34,
+   "i_min": 2.027,
+   "i_end_mean": 2.033,
+   "i_end_pp": 0.014,
+   "v_cc": 6.1,
+   "v_overshoot_on_release": -0.002,
+   "v_back_mean": 11.922
+  },
+  {
+   "case": "fw ratio, poll 20",
+   "i_peak": 4.38,
+   "t_10pct_ms": 5.43,
+   "i_min": 2.027,
+   "i_end_mean": 2.034,
+   "i_end_pp": 0.015,
+   "v_cc": 6.1,
+   "v_overshoot_on_release": -0.003,
+   "v_back_mean": 11.918
+  },
+  {
+   "case": "fw int, poll 5",
+   "i_peak": 4.37,
+   "t_10pct_ms": 9.12,
+   "i_min": 1.586,
+   "i_end_mean": 1.946,
+   "i_end_pp": 0.614,
+   "v_cc": 5.84,
+   "v_overshoot_on_release": -0.057,
+   "v_back_mean": 11.86
+  },
+  {
+   "case": "fw int, poll 10",
+   "i_peak": 4.37,
+   "t_10pct_ms": 2.25,
+   "i_min": 1.501,
+   "i_end_mean": 2.0,
+   "i_end_pp": 0.043,
+   "v_cc": 6.0,
+   "v_overshoot_on_release": -0.015,
+   "v_back_mean": 11.917
+  },
+  {
+   "case": "fw int, poll 20",
+   "i_peak": 4.38,
+   "t_10pct_ms": 2.29,
+   "i_min": 1.334,
+   "i_end_mean": 1.901,
+   "i_end_pp": 0.062,
+   "v_cc": 5.7,
+   "v_overshoot_on_release": -0.014,
+   "v_back_mean": 11.917
+  },
+  {
+   "case": "fw ratio, poll 10, 6 -> 4 ohm",
+   "i_peak": 3.1,
+   "t_10pct_ms": 3.59,
+   "i_min": 2.013,
+   "i_end_mean": 2.017,
+   "i_end_pp": 0.007,
+   "v_cc": 8.07,
+   "v_overshoot_on_release": 0.003,
+   "v_back_mean": 11.961
+  },
+  {
+   "case": "bound: VSET 12 -> 6 V at the step",
+   "i_peak": 4.36,
+   "t_10pct_ms": 5.16,
+   "i_min": 2.025,
+   "i_end_mean": 2.032,
+   "i_end_pp": 0.013,
+   "v_cc": 6.1,
+   "v_overshoot_on_release": -0.02,
+   "v_back_mean": 11.924
+  },
+  {
+   "case": "removed silicon CC (legacy)",
+   "i_peak": 4.03,
+   "t_10pct_ms": 2.91,
+   "i_min": 2.001,
+   "i_end_mean": 2.005,
+   "i_end_pp": 0.009,
+   "v_cc": 6.02,
+   "v_overshoot_on_release": 0.005,
+   "v_back_mean": 11.947
+  }
+ ],
  "e5": {
   "max_err": 3.458,
   "rms_err": 1.7727,

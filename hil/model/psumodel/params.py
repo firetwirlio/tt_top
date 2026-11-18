@@ -77,6 +77,7 @@ class Controller:
     fmt: Format = field(default_factory=Format)
     # Gain sets per mode: {"buck"|"bb"|"boost": Gains}
     v_gains: dict = field(default_factory=dict)
-    i_gains: dict = field(default_factory=dict)
+    i_gains: dict = field(default_factory=dict)   # legacy CC loop only (cv_only = False)
+    cv_only: bool = True    # silicon (D-20261118-area-cuts); False = legacy CV/CC min-select
     ss_rate: int = 8        # SS_RATE: VSET ramp, codes per period
     compute_clks: int = 100 # serial-MAC time after the last conversion

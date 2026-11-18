@@ -9,6 +9,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from psumodel import gains  # noqa: E402
 from psumodel.adc import AdcModel  # noqa: E402
 from psumodel.controller import CvCcController, int_clamp, mode_gains  # noqa: E402
+from psumodel.firmware import FirmwareCc, FirmwareCcState  # noqa: E402
 from psumodel.dpwm import BB, BOOST, BUCK, ModeMapper, dithered, leg_segments, period_segments  # noqa: E402
 from psumodel.params import Adc, Controller, Format, Gains, Mapping, Timing  # noqa: E402
 from psumodel.plant import ACTIVE, COMP  # noqa: E402
@@ -92,8 +93,9 @@ class AdcTests(unittest.TestCase):
 
 class ControllerTests(unittest.TestCase):
     def test_min_select_and_tracking(self):
+        # Legacy CV/CC path (cv_only=False), kept for the E4 comparison row only.
         g = {m: Gains(16, 16) for m in (BUCK, BB, BOOST)}
-        c = CvCcController(Controller(v_gains=g, i_gains=g, ss_rate=4095), vset=2000, iset=1000)
+        c = CvCcController(Controller(v_gains=g, i_gains=g, ss_rate=4095, cv_only=False), vset=2000, iset=1000)
         for _ in range(50):
             c.step(1500, 500, BUCK)        # both below target: CV limits (lower demand)
         self.assertFalse(c.cc_active)
@@ -108,6 +110,61 @@ class ControllerTests(unittest.TestCase):
         for _ in range(2000):
             c.step(0, 0, BUCK)
         self.assertEqual(c.u, Format().u_max)
+
+    def test_cv_only_is_default_and_ignores_current(self):
+        # D-20261118-area-cuts: silicon is CV-only. u must not depend on i_code or ISET.
+        self.assertTrue(Controller().cv_only)
+        g = {m: Gains(16, 16) for m in (BUCK, BB, BOOST)}
+        a = CvCcController(Controller(v_gains=g, i_gains=g, ss_rate=4095), vset=2000, iset=1000)
+        b = CvCcController(Controller(v_gains=g, i_gains=g, ss_rate=4095), vset=2000, iset=0)
+        rng = random.Random(3)
+        for _ in range(500):
+            v = rng.randrange(4096)
+            self.assertEqual(a.step(v, rng.randrange(4096), BUCK), b.step(v, 0, BUCK))
+            self.assertFalse(a.cc_active or b.cc_active)
+
+    def test_cv_only_matches_contract_cc_disable_setup(self):
+        # cv_cc contract "Equivalent model setup": the legacy model with i_gains kp = 1 << 16,
+        # ISET 4095 and i_code 0 is the CV-only result. The CV-only path must equal it update
+        # for update (REQ-cv_cc-02 meaning unchanged), over random registers, modes and codes,
+        # including saturation at 0 and U_MAX and VSET changes.
+        rng = random.Random(11)
+        modes = (BUCK, BB, BOOST)
+        for run in range(20):
+            kp, ki, gb = rng.randrange(256), rng.randrange(256), rng.randrange(256)
+            il = rng.randrange(4096)
+            fmt = Format(kp_shift=8, ki_shift=12, kd_shift=6, int_limit=int_clamp(il), u_max=7000)
+            v_g = mode_gains(kp, ki, gb)
+            big = {m: Gains(1 << 16, 0) for m in modes}
+            ss = rng.randrange(256)
+            cv = CvCcController(Controller(fmt=fmt, v_gains=v_g, ss_rate=ss))
+            eq = CvCcController(Controller(fmt=fmt, v_gains=v_g, i_gains=big, ss_rate=ss, cv_only=False),
+                                iset=4095)
+            vset = rng.randrange(4096)
+            for n in range(500):
+                if n % 125 == 0:
+                    vset = rng.choice((0, 4095, rng.randrange(4096)))
+                cv.vset = eq.vset = vset
+                mode = rng.choice(modes)
+                v = rng.choice((0, 4095, rng.randrange(4096)))
+                self.assertEqual(cv.step(v, rng.randrange(4096), mode), eq.step(v, 0, mode), (run, n))
+                self.assertEqual(cv.ss_done, eq.ss_done)
+                self.assertFalse(eq.cc_active)
+
+    def test_cv_only_anti_windup(self):
+        # REQ-cv_cc-03 shape: KP 0, KI*e >= 4096. u holds at min(U_MAX, 2*INT_LIMIT) and falls
+        # below it within 2 updates of e changing sign, however long it was saturated.
+        for il, hold in ((3500, 200), (3500, 10000), (1000, 2000)):
+            fmt = Format(int_limit=int_clamp(il))
+            c = CvCcController(Controller(fmt=fmt, v_gains={BUCK: Gains(0, 255)}, ss_rate=4095), vset=2900)
+            for _ in range(hold):
+                c.step(1900, 0, BUCK)          # KI * e = 255 * 1000 >= 4096
+            top = min(fmt.u_max, fmt.int_limit)
+            self.assertEqual(c.u, top)
+            c.vset = c.vref = 1000
+            c.step(1900, 0, BUCK)
+            c.step(1900, 0, BUCK)
+            self.assertLess(c.u, top)
 
     def test_gain_boost_schedule(self):
         # Accepted deviation (cv_cc Q2, 2026-11-17): bb uses the buck gains (16, 8), not (8, 8);
@@ -133,6 +190,35 @@ class PlantTests(unittest.TestCase):
         ctrl = Controller(v_gains=dict(gains.V_GAINS), i_gains=dict(gains.I_GAINS))
         tr = Simulator(ctrl).run(Scenario(periods=3000, vin=20.0, vset=12.0, r_load=6.0))
         self.assertLess(abs(tr.vout[-300:].mean() - 12.0), 0.1)
+
+
+class FirmwareCcTests(unittest.TestCase):
+    def test_poll_and_write_timing(self):
+        # A read at k = poll uses the pair from k - read_lag; the write applies write_lag later.
+        fw = FirmwareCc(ilim=2.0, poll=10, read_lag=2, write_lag=3)
+        st = FirmwareCcState(fw)
+        seen = []
+        for k in range(30):
+            st.step(k, 12.0, 2.9 if k >= 8 else 1.0, 3276)
+            seen.append(st.applied)
+        self.assertEqual(seen[:13], [3276] * 13)       # k = 10 reads k = 8 (over), lands at 13
+        self.assertLess(seen[13], 3276)
+        self.assertEqual(seen[13], 12 * 4096 // 15 * st.ilim_code // st.adc.i_code(2.9))
+
+    def test_never_above_user_vset(self):
+        st = FirmwareCcState(FirmwareCc())
+        for k in range(200):
+            st.step(k, 5.0, 0.1, 2000 if k < 100 else 1000)
+            self.assertLessEqual(st.applied, 2000 if k < 100 else 1000)
+
+    def test_closed_loop_holds_limit(self):
+        # Buck 20 V, VSET 12 V into 3 ohm (4 A in CV): firmware CC settles at 2 A (~6 V).
+        ctrl = Controller(v_gains=dict(gains.V_GAINS))
+        tr = Simulator(ctrl).run(Scenario(periods=3000, vin=20.0, vset=12.0, r_load=3.0,
+                                          firmware=FirmwareCc(ilim=2.0)))
+        end = tr.iout[-300:]
+        self.assertLess(abs(end.mean() - 2.0), 0.1, end.mean())
+        self.assertLess(end.max(), 2.2)
 
 
 class CheckResult(unittest.TextTestResult):

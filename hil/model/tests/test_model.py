@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Fast self-test for the Python reference model. Prints one @@CHECK line per test."""
 import pathlib
+import random
 import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from psumodel import gains  # noqa: E402
 from psumodel.adc import AdcModel  # noqa: E402
-from psumodel.controller import CvCcController  # noqa: E402
+from psumodel.controller import CvCcController, int_clamp, mode_gains  # noqa: E402
 from psumodel.dpwm import BB, BOOST, BUCK, ModeMapper, dithered, leg_segments, period_segments  # noqa: E402
-from psumodel.params import Adc, Controller, Format, Gains, Timing  # noqa: E402
+from psumodel.params import Adc, Controller, Format, Gains, Mapping, Timing  # noqa: E402
 from psumodel.plant import ACTIVE, COMP  # noqa: E402
 from psumodel.sim import Scenario, Simulator  # noqa: E402
 
@@ -31,15 +32,41 @@ class DpwmTests(unittest.TestCase):
             mean = sum(dithered(duty16, k, True) for k in range(16)) / 16
             self.assertAlmostEqual(mean, duty16 / 16)
 
-    def test_mode_ratio_continuous(self):
+    def test_mode_ratio_step_at_t2(self):
+        # Accepted deviation (mode_fsm Q1/Q3, 2026-11-17): boost uses d1 = F - 16 and
+        # d2 = u - F with no continuity offset, so M is no longer continuous at T2. It steps
+        # from 0.9 / 0.8 = 1.125 (bb) to (3984/4000) / 0.9 = 1.1067 (boost): -1.63 %.
         m = ModeMapper()
         f = m.full
+        self.assertEqual((m.t1, m.t2, m.h), (3600, 4400, 40))
         m.mode = BB
-        d1, d2 = m.duties(m.t2)
-        bb = ModeMapper.ratio(d1, d2, f)
+        self.assertEqual(m.duties(m.t2), (3600, 800))
+        bb = ModeMapper.ratio(*m.duties(m.t2), f)
         m.mode = BOOST
-        d1, d2 = m.duties(m.t2)
-        self.assertAlmostEqual(bb, ModeMapper.ratio(d1, d2, f), places=2)
+        self.assertEqual(m.duties(m.t2), (3984, 400))
+        step = ModeMapper.ratio(*m.duties(m.t2), f) / bb - 1
+        self.assertAlmostEqual(step, -0.0163, places=4)
+
+    def test_mode_duty_limits(self):
+        # Q1 never on for a full period (d1 <= F - 16) and d2 <= 0.75 F, in every mode.
+        rng = random.Random(7)
+        for _ in range(10000):
+            t = Timing(period=rng.randrange(32, 1024))
+            m = ModeMapper(t, Mapping(buck_bb=rng.randrange(256), bb_boost=rng.randrange(256)))
+            f = m.full
+            u = rng.randrange(1 << 13)
+            for mode in (BUCK, BB, BOOST):
+                m.mode = mode
+                d1, d2 = m.duties(u)
+                self.assertTrue(0 <= d1 <= f - 16, (mode, u, d1, f))
+                self.assertTrue(0 <= d2 <= f - (f >> 2), (mode, u, d2, f))
+
+    def test_mode_force(self):
+        m = ModeMapper(m=Mapping(mode_force=3))
+        for u in (0, 3600, 8000):
+            self.assertEqual(m.update_mode(u), BOOST)
+        m.force = None                     # back to auto: resumes from the current mode
+        self.assertEqual(m.update_mode(4400 - 41), BB)
 
     def test_mode_hysteresis(self):
         m = ModeMapper()
@@ -81,6 +108,13 @@ class ControllerTests(unittest.TestCase):
         for _ in range(2000):
             c.step(0, 0, BUCK)
         self.assertEqual(c.u, Format().u_max)
+
+    def test_gain_boost_schedule(self):
+        # Accepted deviation (cv_cc Q2, 2026-11-17): bb uses the buck gains (16, 8), not (8, 8);
+        # GAIN_BOOST 0x11 gives boost (32, 4).
+        self.assertEqual(gains.V_GAINS, {BUCK: Gains(16, 8), BB: Gains(16, 8), BOOST: Gains(32, 4)})
+        self.assertEqual(mode_gains(5, 200, 0x23)[BOOST], Gains(40, 50))   # 5 << 3, 200 >> 2
+        self.assertEqual(int_clamp(gains.INT_LIMIT), Format().int_limit)
 
     def test_baseline_gains_fit_registers(self):
         for d in (gains.V_GAINS, gains.I_GAINS):

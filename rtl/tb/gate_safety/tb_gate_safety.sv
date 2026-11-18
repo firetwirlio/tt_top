@@ -1,4 +1,4 @@
-// gate_safety contract testbench (docs/ai/contract-drafts/gate_safety.md, REQ-gate_safety-01..12,
+// gate_safety contract testbench (docs/contracts/gate_safety.md, REQ-gate_safety-01..12,
 // answers recorded 2026-11-17 and 2026-11-18). Written from the contract only; the DUT is a black box. Prints
 // one "@@CHECK REQ-gate_safety-NN.<name> PASS|FAIL value=<n>" line per check (value = error
 // count unless stated) and "tb: ..." detail lines for the first failures.

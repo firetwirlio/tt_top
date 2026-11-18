@@ -17,6 +17,9 @@ data_width: 16
 addr_width: 7
 unlock_key: 0xA5C3
 unlock_key_tbd: "Key value proposed at bootstrap; confirm at the 10-29 freeze"
+#
+# 2026-11-18 (D-20261118-area-cuts): ISET, KP_I, KI_I, SAR_I, PUF_* registers, CTRL.puf_en and
+# STATUS.cc_active removed. The other addresses are unchanged; removed addresses read 0.
 
 registers:
   - name: ID
@@ -38,10 +41,9 @@ registers:
     fields:
       - {name: enable, lsb: 0, width: 1, access: rw, reset: 0, desc: Enable gate drive (needs the LOCK unlock sequence)}
       - {name: mode_force, lsb: 1, width: 2, access: rw, reset: 0, desc: "0 auto, 1 buck, 2 buck-boost, 3 boost"}
-      - {name: loop_en, lsb: 3, width: 1, access: rw, reset: 0, desc: "1 closed loop (CV/CC), 0 open loop from DUTY_BUCK / DUTY_BOOST"}
+      - {name: loop_en, lsb: 3, width: 1, access: rw, reset: 0, desc: "1 closed loop (CV; CC is in firmware via VSET), 0 open loop from DUTY_BUCK / DUTY_BOOST"}
       - {name: adc_sel, lsb: 4, width: 1, access: rw, reset: 0, desc: "Loop feedback source: 0 on-chip SAR, 1 external ADC"}
       - {name: dither_en, lsb: 5, width: 1, access: rw, reset: 1, desc: Enable 4-bit DPWM dither, tbd: "Reset 1 proposed (dither is required at 8-bit SAR)"}
-      - {name: puf_en, lsb: 6, width: 1, access: rw, reset: 0, desc: Enable PUF ring oscillators}
 
   - name: STATUS
     addr: 0x03
@@ -53,7 +55,6 @@ registers:
       - {name: fault_wdog, lsb: 3, width: 1, access: w1c, reset: 0, desc: Max-on-time watchdog}
       - {name: fault_kill, lsb: 4, width: 1, access: w1c, reset: 0, desc: hw_kill_n asserted}
       - {name: mode_cur, lsb: 5, width: 2, access: ro, reset: 0, desc: "Current mode: 1 buck, 2 buck-boost, 3 boost"}
-      - {name: cc_active, lsb: 7, width: 1, access: ro, reset: 0, desc: CC loop is selected by min-select}
       - {name: ss_done, lsb: 8, width: 1, access: ro, reset: 0, desc: Soft-start finished}
       - {name: adc_valid, lsb: 9, width: 1, access: ro, reset: 0, desc: Selected ADC has produced a valid reading}
 
@@ -99,8 +100,8 @@ registers:
     addr: 0x0C
     desc: Mode FSM duty thresholds with hysteresis
     fields:
-      - {name: buck_bb, lsb: 0, width: 8, access: rw, reset: 0, desc: Buck to buck-boost threshold, tbd: "Units and reset from the Python model"}
-      - {name: bb_boost, lsb: 8, width: 8, access: rw, reset: 0, desc: Buck-boost to boost threshold, tbd: "Units and reset from the Python model"}
+      - {name: buck_bb, lsb: 0, width: 8, access: rw, reset: 25, desc: "Buck-leg off margin in counts (mode_fsm contract, Blake 2026-11-17)"}
+      - {name: bb_boost, lsb: 8, width: 8, access: rw, reset: 50, desc: "Buck-boost span in counts (mode_fsm contract, Blake 2026-11-17)"}
 
   - name: WDOG_MAX
     addr: 0x0D
@@ -115,12 +116,6 @@ registers:
     fields:
       - {name: code, lsb: 0, width: 12, access: rw, reset: 0, desc: Vout target as a 12-bit ADC code, tbd: "Codes normalized to 12 bits (SAR left-aligned) proposed"}
 
-  - name: ISET
-    addr: 0x11
-    desc: CC limit (firmware also lowers it for the PD input limit)
-    fields:
-      - {name: code, lsb: 0, width: 12, access: rw, reset: 0, desc: Iout limit as a 12-bit ADC code, tbd: "Codes normalized to 12 bits proposed"}
-
   - name: KP_V
     addr: 0x12
     desc: CV proportional gain
@@ -130,18 +125,6 @@ registers:
   - name: KI_V
     addr: 0x13
     desc: CV integral gain
-    fields:
-      - {name: gain, lsb: 0, width: 8, access: rw, reset: 0, desc: Fixed-point gain, tbd: "Width and format from the Python model"}
-
-  - name: KP_I
-    addr: 0x14
-    desc: CC proportional gain
-    fields:
-      - {name: gain, lsb: 0, width: 8, access: rw, reset: 0, desc: Fixed-point gain, tbd: "Width and format from the Python model"}
-
-  - name: KI_I
-    addr: 0x15
-    desc: CC integral gain
     fields:
       - {name: gain, lsb: 0, width: 8, access: rw, reset: 0, desc: Fixed-point gain, tbd: "Width and format from the Python model"}
 
@@ -186,8 +169,8 @@ registers:
     desc: ADC sequencing
     fields:
       - {name: sample_point, lsb: 0, width: 10, access: rw, reset: 125, desc: SAR start strobe position in the PWM period (clk counts), tbd: "Reset mid-period proposed"}
-      - {name: sar_div, lsb: 10, width: 4, access: rw, reset: 0, desc: SAR clock divider, tbd: "Depends on TBD-1029 (SAR self-timed or clocked)"}
-      - {name: ch_en, lsb: 14, width: 2, access: rw, reset: 3, desc: "Channel enables: bit 0 Vout, bit 1 Iout"}
+      - {name: sar_div, lsb: 10, width: 4, access: rw, reset: 0, desc: "sar_clk low (convert) time = 16 + 2*sar_div clk (D-20261118-sar-handshake)"}
+      - {name: ch_en, lsb: 14, width: 2, access: rw, reset: 3, desc: "Bit 0 enables SAR Vout conversions; bit 1 is unused (Vout-only SAR)"}
 
   - name: ADC_V
     addr: 0x1D
@@ -204,12 +187,6 @@ registers:
   - name: SAR_V
     addr: 0x1F
     desc: Latest on-chip SAR code, channel 0 (Vout)
-    fields:
-      - {name: code, lsb: 0, width: 8, access: ro, reset: 0, desc: SAR code, tbd: "8 bits for tt06-sar; 12 if the JKU SAR is picked"}
-
-  - name: SAR_I
-    addr: 0x20
-    desc: Latest on-chip SAR code, channel 1 (Iout)
     fields:
       - {name: code, lsb: 0, width: 8, access: ro, reset: 0, desc: SAR code, tbd: "8 bits for tt06-sar; 12 if the JKU SAR is picked"}
 
@@ -240,32 +217,6 @@ registers:
       - {name: ocp_n, lsb: 1, width: 1, access: ro, reset: 0, desc: "ui[4]"}
       - {name: hw_kill_n, lsb: 2, width: 1, access: ro, reset: 0, desc: "ui[6]"}
       - {name: test_mode, lsb: 3, width: 1, access: ro, reset: 0, desc: "ui[7]"}
-
-  - name: PUF_CTRL
-    addr: 0x28
-    desc: PUF measurement control
-    fields:
-      - {name: start, lsb: 0, width: 1, access: rw, reset: 0, desc: Start a measurement (self-clearing), tbd: "Self-clearing behaviour proposed"}
-      - {name: pair_sel, lsb: 1, width: 5, access: rw, reset: 0, desc: Ring-oscillator pair select, tbd: "Pair count set by the PUF area budget"}
-      - {name: gate_time, lsb: 6, width: 4, access: rw, reset: 0, desc: Counting window (log2 clk), tbd: "Encoding proposed"}
-
-  - name: PUF_CNT_A
-    addr: 0x29
-    desc: PUF counter A
-    fields:
-      - {name: count, lsb: 0, width: 16, access: ro, reset: 0, desc: Oscillator A count}
-
-  - name: PUF_CNT_B
-    addr: 0x2A
-    desc: PUF counter B
-    fields:
-      - {name: count, lsb: 0, width: 16, access: ro, reset: 0, desc: Oscillator B count}
-
-  - name: PUF_RESP
-    addr: 0x2B
-    desc: PUF response bits
-    fields:
-      - {name: resp, lsb: 0, width: 16, access: ro, reset: 0, desc: Response bits}
 
   - name: DBG_MUX
     addr: 0x30

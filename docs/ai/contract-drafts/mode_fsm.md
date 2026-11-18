@@ -55,13 +55,19 @@ Generic: `HYST` = 40 u-LSB (model `Mapping.hyst` 0.01 x 16 x 250).
 | REQ-mode_fsm-04 | With `loop_en` = 0, d1 = `duty_buck`, d2 = `duty_boost` and `mode_cur` = 0, independent of `u`, `u_valid` and `run`. | 0 errors |
 | REQ-mode_fsm-05 | In closed loop with `run` = 0, d1 = d2 = 0 within 2 clk, and the auto state returns to buck. | <= 2 clk |
 | REQ-mode_fsm-06 | d1, d2 and `mode_cur` change only <= 2 clk after a `u_valid` (closed loop), all in the same clk. They never change between updates. | 0 torn updates |
-| REQ-mode_fsm-07 | `duty_act` = `u` (zero-extended) after each closed-loop update, and = `duty_buck` in open loop. | 0 errors |
+| REQ-mode_fsm-07 | In closed loop `duty_act` follows the `u` port directly (zero-extended, not latched; cv_cc changes `u` only on `u_valid`), and = `duty_buck` in open loop. Issue #40: live reading (Blake, 2026-11-18). | 0 errors |
 
 ## Out of scope
 - PWM generation, dead time and dither (dpwm). Gate interlock and watchdog (gate_safety).
 - Choosing MODE_HYST values (firmware: buck_bb = 25, bb_boost = 50 reproduce the model at 200 kHz).
 
-## Open questions for the approver
+## Answered questions (Blake, 2026-11-17: all as proposed)
+- Q1: cap d1 at period - 1 counts in every mode; update hil/model `ModeMapper` to match. Q1 stays under the watchdog. Open for the board (not the RTL): does the Q1 high-side driver need a bootstrap refresh?
+- Q2: MODE_HYST semantics as proposed; regmap reset changed to buck_bb = 25, bb_boost = 50.
+- Q3: integer boost mapping d2 = u - F; the model gets updated and E1 boost re-run.
+- Q4: as proposed.
+
+### Original questions
 - Q1 (needs Blake). The model drives d1 = 100 % in boost, which holds Q1 on continuously. Then the gate_safety Q1 max-on watchdog (REQ-gate_safety-09, Q1 not exempt) trips in every boost run. Proposed: cap d1 at period - 1 counts (Q1 off for dt_rise + 1 clk each period), and update hil/model `ModeMapper` to match. The alternative is exempting Q1 from the watchdog in boost, which is a safety-logic change. Also, should the board's Q1 high-side driver get a bootstrap refresh (Q2 on briefly)? This cap doesn't give one.
 - Q2 (needs Blake). MODE_HYST semantics. The regmap names the fields as thresholds and leaves the units open. Proposed: buck_bb = buck-leg off margin in counts and bb_boost = bb span in counts, so the thresholds follow PWM_PERIOD without a multiplier. The hysteresis width is a fixed generic (40 u-LSB), because the register has no field left for it. The reset values (0, 0) make bb mode useless (T1 = F), so firmware must write 25/50. Change the regmap reset to 25/50?
 - Q3. Proposed: the integer boost mapping d2 = u - F replaces the model's continuity offset (u - T2 + 0.111 F). M steps by about 1 % at the bb/boost boundary. This needs the model updated and E1 boost re-run before HIL golden vectors use it.

@@ -8,6 +8,7 @@ MACRO sar_adc_wrap
   ORIGIN 0.000 0.000 ;
   SIZE 190.000 BY 225.760 ;
   PIN VPWR
+    DIRECTION INOUT ;
     USE POWER ;
     PORT
       LAYER met4 ;
@@ -15,6 +16,7 @@ MACRO sar_adc_wrap
     END
   END VPWR
   PIN VGND
+    DIRECTION INOUT ;
     USE GROUND ;
     PORT
       LAYER met4 ;
@@ -22,6 +24,8 @@ MACRO sar_adc_wrap
     END
   END VGND
   PIN in_iout
+    DIRECTION INOUT ;
+    USE ANALOG ;
     ANTENNADIFFAREA 1.740000 ;
     PORT
       LAYER met3 ;
@@ -29,6 +33,8 @@ MACRO sar_adc_wrap
     END
   END in_iout
   PIN in_vout
+    DIRECTION INOUT ;
+    USE ANALOG ;
     ANTENNADIFFAREA 1.740000 ;
     PORT
       LAYER met3 ;
@@ -36,6 +42,8 @@ MACRO sar_adc_wrap
     END
   END in_vout
   PIN sar_ch
+    DIRECTION INPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 1.800000 ;
     PORT
       LAYER met3 ;
@@ -43,6 +51,8 @@ MACRO sar_adc_wrap
     END
   END sar_ch
   PIN sar_start
+    DIRECTION INPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 0.388800 ;
     PORT
       LAYER met3 ;
@@ -50,6 +60,8 @@ MACRO sar_adc_wrap
     END
   END sar_start
   PIN sar_done
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 3.499200 ;
     ANTENNADIFFAREA 1.231200 ;
     PORT
@@ -58,6 +70,8 @@ MACRO sar_adc_wrap
     END
   END sar_done
   PIN sar_data[7]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 0.388800 ;
     ANTENNADIFFAREA 1.231200 ;
     PORT
@@ -66,6 +80,8 @@ MACRO sar_adc_wrap
     END
   END sar_data[7]
   PIN sar_data[6]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 0.388800 ;
     ANTENNADIFFAREA 1.231200 ;
     PORT
@@ -74,6 +90,8 @@ MACRO sar_adc_wrap
     END
   END sar_data[6]
   PIN sar_data[5]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 0.388800 ;
     ANTENNADIFFAREA 1.231200 ;
     PORT
@@ -82,6 +100,8 @@ MACRO sar_adc_wrap
     END
   END sar_data[5]
   PIN sar_data[4]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 0.388800 ;
     ANTENNADIFFAREA 1.231200 ;
     PORT
@@ -90,6 +110,8 @@ MACRO sar_adc_wrap
     END
   END sar_data[4]
   PIN sar_data[3]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 0.388800 ;
     ANTENNADIFFAREA 1.231200 ;
     PORT
@@ -98,6 +120,8 @@ MACRO sar_adc_wrap
     END
   END sar_data[3]
   PIN sar_data[2]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 0.388800 ;
     ANTENNADIFFAREA 1.231200 ;
     PORT
@@ -106,6 +130,8 @@ MACRO sar_adc_wrap
     END
   END sar_data[2]
   PIN sar_data[1]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 0.388800 ;
     ANTENNADIFFAREA 1.231200 ;
     PORT
@@ -114,6 +140,8 @@ MACRO sar_adc_wrap
     END
   END sar_data[1]
   PIN sar_data[0]
+    DIRECTION OUTPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 0.388800 ;
     ANTENNADIFFAREA 1.231200 ;
     PORT
@@ -122,6 +150,8 @@ MACRO sar_adc_wrap
     END
   END sar_data[0]
   PIN sar_clk
+    DIRECTION INPUT ;
+    USE SIGNAL ;
     ANTENNAGATEAREA 0.388800 ;
     PORT
       LAYER met3 ;

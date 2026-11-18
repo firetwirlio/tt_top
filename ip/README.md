@@ -10,6 +10,6 @@ Everything here is used unmodified; to change behaviour, wrap it in rtl/src.
 Notice for the TT submission: "Uses CERN OHWR general-cores v2.3.0 (CERN-OHL-W-2.0+),
 unmodified, in an educational, non-commercial project."
 
-To add the submodule (one-time, human):
+Added 2026-11-17 (Blake). To restore it in a fresh clone: `make setup` (runs `git submodule update --init --recursive`). It was added with:
     git submodule add https://gitlab.com/ohwr/project/general-cores.git ip/general-cores
     git -C ip/general-cores checkout v2.3.0 && git add ip/general-cores .gitmodules

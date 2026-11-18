@@ -42,9 +42,6 @@
 #define REG_CTRL_DITHER_EN_LSB 5u
 #define REG_CTRL_DITHER_EN_WIDTH 1u
 #define REG_CTRL_DITHER_EN_MASK 0x0020u
-#define REG_CTRL_PUF_EN_LSB 6u
-#define REG_CTRL_PUF_EN_WIDTH 1u
-#define REG_CTRL_PUF_EN_MASK 0x0040u
 
 /* 0x03 STATUS: Faults (sticky, write 1 to clear) and live state */
 #define REG_STATUS_ADDR 0x03u
@@ -67,9 +64,6 @@
 #define REG_STATUS_MODE_CUR_LSB 5u
 #define REG_STATUS_MODE_CUR_WIDTH 2u
 #define REG_STATUS_MODE_CUR_MASK 0x0060u
-#define REG_STATUS_CC_ACTIVE_LSB 7u
-#define REG_STATUS_CC_ACTIVE_WIDTH 1u
-#define REG_STATUS_CC_ACTIVE_MASK 0x0080u
 #define REG_STATUS_SS_DONE_LSB 8u
 #define REG_STATUS_SS_DONE_WIDTH 1u
 #define REG_STATUS_SS_DONE_MASK 0x0100u
@@ -123,7 +117,7 @@
 
 /* 0x0C MODE_HYST: Mode FSM duty thresholds with hysteresis */
 #define REG_MODE_HYST_ADDR 0x0Cu
-#define REG_MODE_HYST_RESET 0x0000u
+#define REG_MODE_HYST_RESET 0x3219u
 #define REG_MODE_HYST_BUCK_BB_LSB 0u
 #define REG_MODE_HYST_BUCK_BB_WIDTH 8u
 #define REG_MODE_HYST_BUCK_BB_MASK 0x00FFu
@@ -145,13 +139,6 @@
 #define REG_VSET_CODE_WIDTH 12u
 #define REG_VSET_CODE_MASK 0x0FFFu
 
-/* 0x11 ISET: CC limit (firmware also lowers it for the PD input limit) */
-#define REG_ISET_ADDR 0x11u
-#define REG_ISET_RESET 0x0000u
-#define REG_ISET_CODE_LSB 0u
-#define REG_ISET_CODE_WIDTH 12u
-#define REG_ISET_CODE_MASK 0x0FFFu
-
 /* 0x12 KP_V: CV proportional gain */
 #define REG_KP_V_ADDR 0x12u
 #define REG_KP_V_RESET 0x0000u
@@ -165,20 +152,6 @@
 #define REG_KI_V_GAIN_LSB 0u
 #define REG_KI_V_GAIN_WIDTH 8u
 #define REG_KI_V_GAIN_MASK 0x00FFu
-
-/* 0x14 KP_I: CC proportional gain */
-#define REG_KP_I_ADDR 0x14u
-#define REG_KP_I_RESET 0x0000u
-#define REG_KP_I_GAIN_LSB 0u
-#define REG_KP_I_GAIN_WIDTH 8u
-#define REG_KP_I_GAIN_MASK 0x00FFu
-
-/* 0x15 KI_I: CC integral gain */
-#define REG_KI_I_ADDR 0x15u
-#define REG_KI_I_RESET 0x0000u
-#define REG_KI_I_GAIN_LSB 0u
-#define REG_KI_I_GAIN_WIDTH 8u
-#define REG_KI_I_GAIN_MASK 0x00FFu
 
 /* 0x16 GAIN_BOOST: Gain set select / scale for boost mode (gain scheduling) */
 #define REG_GAIN_BOOST_ADDR 0x16u
@@ -256,13 +229,6 @@
 #define REG_SAR_V_CODE_WIDTH 8u
 #define REG_SAR_V_CODE_MASK 0x00FFu
 
-/* 0x20 SAR_I: Latest on-chip SAR code, channel 1 (Iout) */
-#define REG_SAR_I_ADDR 0x20u
-#define REG_SAR_I_RESET 0x0000u
-#define REG_SAR_I_CODE_LSB 0u
-#define REG_SAR_I_CODE_WIDTH 8u
-#define REG_SAR_I_CODE_MASK 0x00FFu
-
 /* 0x21 EXT_V: Latest external ADC code, Vout */
 #define REG_EXT_V_ADDR 0x21u
 #define REG_EXT_V_RESET 0x0000u
@@ -302,40 +268,6 @@
 #define REG_RAW_IN_TEST_MODE_LSB 3u
 #define REG_RAW_IN_TEST_MODE_WIDTH 1u
 #define REG_RAW_IN_TEST_MODE_MASK 0x0008u
-
-/* 0x28 PUF_CTRL: PUF measurement control */
-#define REG_PUF_CTRL_ADDR 0x28u
-#define REG_PUF_CTRL_RESET 0x0000u
-#define REG_PUF_CTRL_START_LSB 0u
-#define REG_PUF_CTRL_START_WIDTH 1u
-#define REG_PUF_CTRL_START_MASK 0x0001u
-#define REG_PUF_CTRL_PAIR_SEL_LSB 1u
-#define REG_PUF_CTRL_PAIR_SEL_WIDTH 5u
-#define REG_PUF_CTRL_PAIR_SEL_MASK 0x003Eu
-#define REG_PUF_CTRL_GATE_TIME_LSB 6u
-#define REG_PUF_CTRL_GATE_TIME_WIDTH 4u
-#define REG_PUF_CTRL_GATE_TIME_MASK 0x03C0u
-
-/* 0x29 PUF_CNT_A: PUF counter A */
-#define REG_PUF_CNT_A_ADDR 0x29u
-#define REG_PUF_CNT_A_RESET 0x0000u
-#define REG_PUF_CNT_A_COUNT_LSB 0u
-#define REG_PUF_CNT_A_COUNT_WIDTH 16u
-#define REG_PUF_CNT_A_COUNT_MASK 0xFFFFu
-
-/* 0x2A PUF_CNT_B: PUF counter B */
-#define REG_PUF_CNT_B_ADDR 0x2Au
-#define REG_PUF_CNT_B_RESET 0x0000u
-#define REG_PUF_CNT_B_COUNT_LSB 0u
-#define REG_PUF_CNT_B_COUNT_WIDTH 16u
-#define REG_PUF_CNT_B_COUNT_MASK 0xFFFFu
-
-/* 0x2B PUF_RESP: PUF response bits */
-#define REG_PUF_RESP_ADDR 0x2Bu
-#define REG_PUF_RESP_RESET 0x0000u
-#define REG_PUF_RESP_RESP_LSB 0u
-#define REG_PUF_RESP_RESP_WIDTH 16u
-#define REG_PUF_RESP_RESP_MASK 0xFFFFu
 
 /* 0x30 DBG_MUX: Debug mux select for uio[7:1] */
 #define REG_DBG_MUX_ADDR 0x30u

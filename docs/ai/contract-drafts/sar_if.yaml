@@ -1,0 +1,38 @@
+block: sar_if
+status: draft
+approved_by: null
+approved_date: null
+sources:
+  - docs/decisions/D-20261117-sar-vout-only.md
+  - docs/architecture.md#sar-interface
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async-assert sync-release}
+  latency_cycles: 4
+  generics:
+    - {name: START_W, default: 1, desc: sar_start width in clk}
+    - {name: SAR_TIMEOUT, default: 64, desc: clk from start before giving up}
+  ports:
+    - {name: clk, dir: in, width: 1}
+    - {name: rst_n, dir: in, width: 1}
+    - {name: sample_strobe, dir: in, width: 1}
+    - {name: ch_en0, dir: in, width: 1}
+    - {name: sar_start, dir: out, width: 1}
+    - {name: sar_ch, dir: out, width: 1}
+    - {name: sar_done_raw, dir: in, width: 1}
+    - {name: sar_data_raw, dir: in, width: 8}
+    - {name: sar_code, dir: out, width: 8}
+    - {name: sar_valid, dir: out, width: 1}
+  regmap_fields: [ADC_CFG.ch_en, SAR_V.code]
+requirements:
+  - {id: REQ-sar_if-01, text: "sar_done_raw and sar_data_raw through 2-FF synchronizers", limits: {ff_stages: 2}}
+  - {id: REQ-sar_if-02, text: "sample_strobe starts one START_W-clk pulse when idle and ch_en0=1; ignored while pending", limits: {tolerance_clk: 0, extra_starts: 0}}
+  - {id: REQ-sar_if-03, text: "captures sar_data on DONE rising; one sar_valid within 4 clk", limits: {errors: 0, max_cycles: 4, n_codes: 1000}}
+  - {id: REQ-sar_if-04, text: "timeout returns to idle without sar_valid", limits: {hangs: 0}}
+  - {id: REQ-sar_if-05, text: "sar_ch is constant 0", limits: {max_violations: 0}}
+  - {id: REQ-sar_if-06, text: "sar_code changes only with sar_valid", limits: {max_violations: 0}}
+out_of_scope:
+  - SAR macro, clock block, mux, reference
+  - Channel 1 conversion
+  - Normalization and source select (adc_sel)
+  - SAR calibration and input range

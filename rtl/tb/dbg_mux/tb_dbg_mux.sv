@@ -1,4 +1,4 @@
-// dbg_mux contract testbench (docs/ai/contract-drafts/dbg_mux.md, REQ-dbg_mux-01..03).
+// dbg_mux contract testbench (docs/contracts/dbg_mux.md, REQ-dbg_mux-01..03).
 // Written from the contract only; the DUT is a black box. Prints one
 // "@@CHECK REQ-dbg_mux-NN.<name> PASS|FAIL value=<n>" line per check (value = error count unless
 // stated) and "tb: ..." detail lines for the first failures.

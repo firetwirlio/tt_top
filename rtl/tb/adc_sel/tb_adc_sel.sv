@@ -1,4 +1,4 @@
-// adc_sel contract testbench (docs/ai/contract-drafts/adc_sel.md, REQ-adc_sel-01..04).
+// adc_sel contract testbench (docs/contracts/adc_sel.md, REQ-adc_sel-01..04).
 // Written from the contract only; the DUT is a black box. Prints one
 // "@@CHECK REQ-adc_sel-NN.<name> PASS|FAIL value=<n>" line per check (value = error count unless
 // stated) and "tb: ..." detail lines for the first failures.

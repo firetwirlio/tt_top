@@ -1,7 +1,7 @@
 block: spi_master
-status: draft
-approved_by: null
-approved_date: null
+status: approved
+approved_by: Blake
+approved_date: 2026-11-18
 sources:
   - docs/decisions/D-20261117-sar-vout-only.md
   - docs/architecture.md#pin-map

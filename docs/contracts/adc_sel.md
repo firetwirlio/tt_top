@@ -1,6 +1,6 @@
 # Contract: adc_sel
 
-Status: **draft** (agent, Opus 5.5, 2026-11-17). Needs Blake's approval.
+Status: **approved** (Blake, 2026-11-18). A change now needs a decision record.
 Machine-readable copy: `adc_sel.yaml`.
 Sources: D-20261117-sar-vout-only (ADC_I always from the external ADC; CTRL.adc_sel still picks the Vout source), regmap CTRL.adc_sel, ADC_V, ADC_I, STATUS.adc_valid (VSET/ISET/limits are "12-bit ADC codes, SAR left-aligned"); hil/model/psumodel/adc.py (codes left-aligned to 12 bits).
 

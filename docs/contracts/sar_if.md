@@ -1,6 +1,6 @@
 # Contract: sar_if
 
-Status: **draft** (agent, Opus 5.5, 2026-11-17; revised 2026-11-18 for D-20261118-sar-handshake). Needs Blake's approval. The code mapping is pending Calvin's confirmation (see Questions).
+Status: **approved** (Blake, 2026-11-18). A change now needs a decision record.
 Machine-readable copy: `sar_if.yaml`.
 Sources: D-20261118-sar-handshake (the authority for this block; it supersedes the clocking in D-20261117-sar-vout-only), D-20261118-area-cuts (SAR_I removed), docs/architecture.md "SAR interface", D-20261109-floorplan-budget; regmap ADC_CFG (sample_point, sar_div, ch_en), SAR_V.
 

@@ -158,12 +158,12 @@ simpoints:
 
   - id: rtl.cv_cc.contract
     block: cv_cc
-    req_ids: [REQ-cv_cc-01, REQ-cv_cc-02, REQ-cv_cc-03, REQ-cv_cc-04, REQ-cv_cc-05, REQ-cv_cc-06, REQ-cv_cc-07]
+    req_ids: [REQ-cv_cc-01, REQ-cv_cc-02, REQ-cv_cc-03, REQ-cv_cc-05, REQ-cv_cc-06, REQ-cv_cc-07]
     tool: xsim
     command: rtl/tb/cv_cc/run_cv_cc_tb.sh
     limits: {}
     runtime_est: 1m
-    inputs: ["rtl/src/cv_cc/*", "rtl/tb/cv_cc/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    inputs: ["rtl/src/cv_cc/*", "rtl/tb/cv_cc/*", "rtl/regmap/gen/regmap_pkg.vhd", "hil/model/psumodel/*"]
     set: full
     owner: blake
 

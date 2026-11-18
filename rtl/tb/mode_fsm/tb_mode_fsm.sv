@@ -12,7 +12,11 @@
 //     it. The update is the tuple (d1, d2, mode_cur). On the 1st and 2nd falling edge after the
 //     u_valid edge the tuple must be either the old or the new one (never mixed); from the 2nd
 //     edge on it must be the new one and stay there until the next u_valid (REQ-06).
-//     duty_act must equal u from the 2nd edge on (REQ-07).
+//   - REQ-07 (rev 11-18, issue #40): in closed loop duty_act follows the u port live, not
+//     latched at u_valid. A monitor checks duty_act === zero-extended u at every falling edge
+//     while loop_en = 1 (from the 2nd edge after loop_en rises), including run = 0 and the
+//     clk between updates where the TB moves u. Since u changes 1 ns after a falling edge, both
+//     a combinational path and one register stage show the current u at the next falling edge.
 //   - The inputs stay as presented for the 2 clk the update may take. After that the TB
 //     scrambles u and, in the REQ-06 test, period / MODE_HYST / mode_force too; none of these
 //     may move the outputs before the next u_valid.
@@ -106,8 +110,28 @@ module tb_mode_fsm;
         #1;
     endtask
 
+    // REQ-07 closed loop: duty_act follows u live (issue #40). loop_en must have been 1 at
+    // the last 2 falling edges (the contract's 2-clk latency) and rst_n high.
+    int n_dact = 0, n_dact_chk = 0, n_dact_moved = 0;
+    int le_cnt = 0;
+    logic [12:0] u_at_uv = '0;
+    always @(posedge clk) if (u_valid === 1'b1) u_at_uv = u;
+    always @(negedge clk) begin
+        if (rst_n !== 1'b1 || loop_en !== 1'b1) le_cnt = 0;
+        else if (le_cnt < 3) le_cnt++;
+        if (le_cnt >= 2) begin
+            n_dact_chk++;
+            if (u !== u_at_uv) n_dact_moved++;
+            if (duty_act !== 14'(u)) begin
+                n_dact++;
+                detail($sformatf("REQ-07 closed loop: duty_act=%0d, u=%0d (u at last u_valid %0d, run=%b) at %0t",
+                                 duty_act, u, u_at_uv, run, $time));
+            end
+        end
+    end
+
     int lat_max = 0;                      // worst update latency seen (clk)
-    int n_torn = 0, n_late = 0, n_moved = 0, n_dact = 0, n_map = 0, n_lim = 0, n_x = 0;
+    int n_torn = 0, n_late = 0, n_moved = 0, n_map = 0, n_lim = 0, n_x = 0;
     int mis = 0;                          // per-test mismatch counter (mapping or mode)
     int mode_cnt[4];
     bit scramble_regs = 0;                // REQ-06: also move period / MODE_HYST / force between updates
@@ -149,10 +173,6 @@ module tb_mode_fsm;
                 n_moved++;
                 detail($sformatf("outputs moved between updates, %0d clk after u_valid: d1=%0d d2=%0d mode=%0d, expected %0d %0d %0d",
                                  k, d1, d2, mode_cur, n1, n2, nm));
-            end
-            if (k >= 2 && duty_act !== 14'(uu)) begin
-                n_dact++;
-                detail($sformatf("duty_act=%0d after update with u=%0d", duty_act, uu));
             end
             if (k >= 2 && (d1 > F - 16 || d2 > F - (F >> 2))) n_lim++;
             #1;
@@ -454,7 +474,10 @@ module tb_mode_fsm;
         check("REQ-mode_fsm-06.late", n_late == 0, n_late);
         check("REQ-mode_fsm-06.stable_between_updates", n_moved == 0, n_moved);
         check("REQ-mode_fsm-02.closed_loop_limits", n_lim == 0, n_lim);
-        check("REQ-mode_fsm-07.duty_act_closed", n_dact == 0, n_dact);
+        $display("tb: REQ-07 duty_act checked at %0d edges, %0d with u away from its u_valid value",
+                 n_dact_chk, n_dact_moved);
+        check("REQ-mode_fsm-07.duty_act_closed_live", n_dact == 0 && n_dact_chk > 0, n_dact);
+        check("REQ-mode_fsm-07.cover_u_moves_between_updates", n_dact_moved > 0, n_dact_moved);
         check("mode_fsm.no_x", n_x == 0, n_x);
 
         $display("tb: done, %0d failing checks", fails);

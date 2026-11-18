@@ -1,7 +1,7 @@
 ---
 id: D-20261117-sar-vout-only
 title: tt06-sar on Vout only; CC closes on the external ADC; SAR self-timed by the tt06 clock block
-status: accepted
+status: superseded
 date: 2026-11-17
 author: agent (Claude Opus 5.5), from Blake's review notes
 approver: Blake
@@ -42,3 +42,4 @@ Smallest sar_if (one start, one done, one capture). It removes the mux-settling 
 - D-20261109-floorplan-budget; Calvin's v2 layout: layout/scripts/assemble_sar_adc_wrap_v2.tcl
 
 ## Superseded by
+D-20261118-sar-handshake (clocking corrected per Calvin's handoff; the rest is restated there).

@@ -39,3 +39,13 @@ block above y 208.7 is empty except the VPWR/VGND metal4 strips (x 154-157 / 160
 Verified in batch Magic: sar_ref DRC 0; sar_adc_wrap DRC 30 (known core via3.5 only); netgen:
 v2 block matches the v1 block; no metal5. Sim (tt, mux + ref + ADC): 5.1 pF vs 10.9 pF codes
 within +-1 (vref min 1.136 V vs 1.165 V); 7.4 pF at ss/125C and ff/-40C within +-2.
+
+## 2026-11-17 evening: v2 made default, via3 enclosure fix
+Prompt (Calvin): "ok I sent that to blake and awaiting his response. Now what do you recommend I do today?"
+After D-20261117-sar-clock-block-v2 was accepted: assemble_sar_adc_wrap_v2.tcl became
+assemble_sar_adc_wrap.tcl (v1 kept as assemble_sar_adc_wrap_v1.tcl), sar_adc_wrap_v2.lef became
+sar_adc_wrap.lef (v1 kept as sar_adc_wrap_v1.lef). Running the TT precheck checks on the wrapper
+GDS found 9 via3 cuts in the core failing KLayout via3.5 (met3 enclosure 0.09 on 2 adjacent
+edges); tt06-sar's own top cell passes because its top level has met3 pads there. Added the
+same pads (section 5 of the assemble script, and standalone fix_via3_enclosure.tcl).
+Result: Magic DRC (precheck script) 0, KLayout BEOL/FEOL/offgrid 0, netlist matches v2.

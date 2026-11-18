@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# sar_if contract testbench (REQ-sar_if-01..06): compile the DUT (every rtl/src/sar_if/*.vhd, black box) and
-# tb_sar_if.sv, run xsim once per generic set (START_W/SAR_TIMEOUT = 1/64, the default, and 3/40). Outputs go to build/sar_if_tb/. Prints @@CHECK lines
-# (verif/runner protocol); exits non-zero on any FAIL, a tool error or a missing DUT.
+# sar_if contract testbench (REQ-sar_if-01..09, rev 11-18 handshake): compile the DUT (every
+# rtl/src/sar_if/*.vhd, black box) and tb_sar_if.sv, run xsim once per generic set:
+# CODE_XOR/SAR_TIMEOUT = 0x7F/64 (the defaults), 0x00/64 and 0xFF/54 (the minimum legal timeout).
+# Outputs go to build/sar_if_tb/. Prints @@CHECK lines (verif/runner protocol); exits non-zero on
+# any FAIL, a tool error or a missing DUT.
 # SAR_IF_SRC overrides the DUT source directory (mutation runs). Shared helper blocks the DUT may
 # instantiate (rtl/src/sync2/, the common 2-FF synchronizer) are compiled with it when present;
 # SHARED_SRC overrides that list (space-separated directories).
@@ -48,6 +50,7 @@ run_cfg() {
     ! grep -q "^@@CHECK.* FAIL" "xsim_$name.out"
 }
 rc=0
-run_cfg w1_t64 || rc=1
-run_cfg w3_t40 -generic_top START_W=3 -generic_top SAR_TIMEOUT=40 || rc=1
+run_cfg x7f_t64 || rc=1
+run_cfg x00_t64 -generic_top "CODE_XOR=8'h00" || rc=1
+run_cfg xff_t54 -generic_top "CODE_XOR=8'hFF" -generic_top SAR_TIMEOUT=54 || rc=1
 exit "$rc"

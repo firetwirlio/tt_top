@@ -47,7 +47,11 @@ Generic: `DIV` (SCLK half-period in clk), default 3. That gives SCLK = clk/6 = 8
 - Code normalization and source select (adc_sel). Fault checks (protect).
 - ADC power-up or reset sequencing (the ADC124S101 needs none).
 
-## Open questions for the approver
+## Answered questions (Blake, 2026-11-17: all as proposed)
+- Q1/Q2: TI ADC124S101/ADC122S101 framing; ext ch0 = Vout, ch1 = Iout. The board must use a pin-compatible part.
+- Q3/Q4: as proposed.
+
+### Original questions
 - Q1. External ADC part: which one is on the HIL plan and the power board? This contract assumes TI ADC124S101 (4-ch) or ADC122S101 (2-ch) framing: 16-SCLK words, ADD in DIN bits 13..11, 4 leading zeros, next-channel addressing, SCLK 8 to 16 MHz. A different part changes REQ-03 to REQ-05. power-system.md lists the part as open.
 - Q2. Board channel map: the contract assumes ext ADC channel 0 (ADD 0) = Vout sense and channel 1 (ADD 1) = Iout sense. Confirm.
 - Q3. Proposed: one CS_N-low window of 32 SCLK for both words (the ADC124S101 allows continuous conversion with CS_N low). The alternative is two 16-SCLK frames with CS_N high between them. Confirm against the chosen part.

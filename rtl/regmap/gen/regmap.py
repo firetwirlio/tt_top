@@ -36,7 +36,6 @@ REGS = {
             'loop_en': {'lsb': 3, 'width': 1, 'access': 'rw', 'reset': 0x0},
             'adc_sel': {'lsb': 4, 'width': 1, 'access': 'rw', 'reset': 0x0},
             'dither_en': {'lsb': 5, 'width': 1, 'access': 'rw', 'reset': 0x1},
-            'puf_en': {'lsb': 6, 'width': 1, 'access': 'rw', 'reset': 0x0},
         },
     },
     'STATUS': {
@@ -51,7 +50,6 @@ REGS = {
             'fault_wdog': {'lsb': 3, 'width': 1, 'access': 'w1c', 'reset': 0x0},
             'fault_kill': {'lsb': 4, 'width': 1, 'access': 'w1c', 'reset': 0x0},
             'mode_cur': {'lsb': 5, 'width': 2, 'access': 'ro', 'reset': 0x0},
-            'cc_active': {'lsb': 7, 'width': 1, 'access': 'ro', 'reset': 0x0},
             'ss_done': {'lsb': 8, 'width': 1, 'access': 'ro', 'reset': 0x0},
             'adc_valid': {'lsb': 9, 'width': 1, 'access': 'ro', 'reset': 0x0},
         },
@@ -106,12 +104,12 @@ REGS = {
     },
     'MODE_HYST': {
         'addr': 0x0C,
-        'reset': 0x0000,
+        'reset': 0x3219,
         'shadow': False,
         'locked': False,
         'fields': {
-            'buck_bb': {'lsb': 0, 'width': 8, 'access': 'rw', 'reset': 0x0},
-            'bb_boost': {'lsb': 8, 'width': 8, 'access': 'rw', 'reset': 0x0},
+            'buck_bb': {'lsb': 0, 'width': 8, 'access': 'rw', 'reset': 0x19},
+            'bb_boost': {'lsb': 8, 'width': 8, 'access': 'rw', 'reset': 0x32},
         },
     },
     'WDOG_MAX': {
@@ -132,15 +130,6 @@ REGS = {
             'code': {'lsb': 0, 'width': 12, 'access': 'rw', 'reset': 0x0},
         },
     },
-    'ISET': {
-        'addr': 0x11,
-        'reset': 0x0000,
-        'shadow': False,
-        'locked': False,
-        'fields': {
-            'code': {'lsb': 0, 'width': 12, 'access': 'rw', 'reset': 0x0},
-        },
-    },
     'KP_V': {
         'addr': 0x12,
         'reset': 0x0000,
@@ -152,24 +141,6 @@ REGS = {
     },
     'KI_V': {
         'addr': 0x13,
-        'reset': 0x0000,
-        'shadow': False,
-        'locked': False,
-        'fields': {
-            'gain': {'lsb': 0, 'width': 8, 'access': 'rw', 'reset': 0x0},
-        },
-    },
-    'KP_I': {
-        'addr': 0x14,
-        'reset': 0x0000,
-        'shadow': False,
-        'locked': False,
-        'fields': {
-            'gain': {'lsb': 0, 'width': 8, 'access': 'rw', 'reset': 0x0},
-        },
-    },
-    'KI_I': {
-        'addr': 0x15,
         'reset': 0x0000,
         'shadow': False,
         'locked': False,
@@ -269,15 +240,6 @@ REGS = {
             'code': {'lsb': 0, 'width': 8, 'access': 'ro', 'reset': 0x0},
         },
     },
-    'SAR_I': {
-        'addr': 0x20,
-        'reset': 0x0000,
-        'shadow': False,
-        'locked': False,
-        'fields': {
-            'code': {'lsb': 0, 'width': 8, 'access': 'ro', 'reset': 0x0},
-        },
-    },
     'EXT_V': {
         'addr': 0x21,
         'reset': 0x0000,
@@ -316,44 +278,6 @@ REGS = {
             'ocp_n': {'lsb': 1, 'width': 1, 'access': 'ro', 'reset': 0x0},
             'hw_kill_n': {'lsb': 2, 'width': 1, 'access': 'ro', 'reset': 0x0},
             'test_mode': {'lsb': 3, 'width': 1, 'access': 'ro', 'reset': 0x0},
-        },
-    },
-    'PUF_CTRL': {
-        'addr': 0x28,
-        'reset': 0x0000,
-        'shadow': False,
-        'locked': False,
-        'fields': {
-            'start': {'lsb': 0, 'width': 1, 'access': 'rw', 'reset': 0x0},
-            'pair_sel': {'lsb': 1, 'width': 5, 'access': 'rw', 'reset': 0x0},
-            'gate_time': {'lsb': 6, 'width': 4, 'access': 'rw', 'reset': 0x0},
-        },
-    },
-    'PUF_CNT_A': {
-        'addr': 0x29,
-        'reset': 0x0000,
-        'shadow': False,
-        'locked': False,
-        'fields': {
-            'count': {'lsb': 0, 'width': 16, 'access': 'ro', 'reset': 0x0},
-        },
-    },
-    'PUF_CNT_B': {
-        'addr': 0x2A,
-        'reset': 0x0000,
-        'shadow': False,
-        'locked': False,
-        'fields': {
-            'count': {'lsb': 0, 'width': 16, 'access': 'ro', 'reset': 0x0},
-        },
-    },
-    'PUF_RESP': {
-        'addr': 0x2B,
-        'reset': 0x0000,
-        'shadow': False,
-        'locked': False,
-        'fields': {
-            'resp': {'lsb': 0, 'width': 16, 'access': 'ro', 'reset': 0x0},
         },
     },
     'DBG_MUX': {

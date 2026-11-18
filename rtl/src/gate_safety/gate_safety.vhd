@@ -14,7 +14,9 @@
 -- into sticky flags: low for 3 clk latches the flag (sync 2 clk + flag register 1 clk).
 -- Max-on watchdog on Q1 and Q3 only (Blake 11-17, Q3), one counter each: it counts clk
 -- edges with q high and trips on the edge that ends wdog_max + 1 consecutive high clk, so
--- q is low from that edge on. Every flag clears only on its strobe while its cause is gone
+-- q is low from that edge on. wdog_max = 0 is not an off value: a watched gate trips after
+-- 1 clk high (REQ-gate_safety-09). fault_n = rst_n and not fault_latched, so it is low in
+-- reset without a clock, like q. Every flag clears only on its strobe while its cause is gone
 -- (set wins over clear).
 library ieee;
 use ieee.std_logic_1164.all;
@@ -130,5 +132,6 @@ begin
   fault_kill <= f_kill;
   fault_ocp  <= f_ocp;
   fault_wdog <= f_wdog;
-  fault_n    <= not fault_latched;
+  -- Low while any fault is latched, and low in reset with no clock (REQ-gate_safety-01).
+  fault_n    <= rst_n and not fault_latched;
 end architecture rtl;

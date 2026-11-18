@@ -1,4 +1,4 @@
-// cv_cc contract testbench (docs/ai/contract-drafts/cv_cc.md rev 11-18, CV-only per
+// cv_cc contract testbench (docs/contracts/cv_cc.md rev 11-18, CV-only per
 // D-20261118-area-cuts: REQ-cv_cc-01, 02, 03, 05, 06, 07; REQ-04 was removed with the CC loop).
 // Written from the contract only; the DUT is a black box.
 // Prints one "@@CHECK REQ-cv_cc-NN.<name> PASS|FAIL value=<n>" line per check (value = error

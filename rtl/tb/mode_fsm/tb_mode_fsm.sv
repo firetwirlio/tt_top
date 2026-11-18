@@ -1,4 +1,4 @@
-// mode_fsm contract testbench (docs/ai/contract-drafts/mode_fsm.md, REQ-mode_fsm-01..07; Blake
+// mode_fsm contract testbench (docs/contracts/mode_fsm.md, REQ-mode_fsm-01..07; Blake
 // accepted every proposal on 2026-11-17). Written from the contract only; the DUT is a black
 // box. Prints one "@@CHECK REQ-mode_fsm-NN.<name> PASS|FAIL value=<n>" line per check (value =
 // error count unless stated) and "tb: ..." detail lines for the first failures.

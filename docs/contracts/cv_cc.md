@@ -1,6 +1,6 @@
 # Contract: cv_cc
 
-Status: **draft** (agent, Opus 5.5, 2026-11-17; revised 2026-11-18 for D-20261118-area-cuts). Needs Blake's approval.
+Status: **approved** (Blake, 2026-11-18). A change now needs a decision record.
 Machine-readable copy: `cv_cc.yaml`. Reference behaviour: hil/model/psumodel/controller.py (`CvCcController.step`) with its CC loop disabled as described under "Equivalent model setup"; formats from hil/model/psumodel/params.py (`Format`).
 Sources: D-20261118-area-cuts (CV-only silicon, CC in firmware: the authority for this revision); docs/plan/plan-revA.md (PI loop, anti-windup, soft start, bit-serial MAC; D term only if needed: it isn't, per hil/model/README.md E3); docs/architecture.md "Control loops"; D-20261117-vset-clamp; regmap VSET, KP_V, KI_V, GAIN_BOOST, INT_LIMIT, SS_RATE, STATUS.ss_done.
 

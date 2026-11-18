@@ -4,7 +4,7 @@
     python3 rtl/tb/cv_cc/cv_cc_vectors.py <out_file> [runs] [updates] [seed] [u_max]
 
 The model still has its CC loop. It is disabled exactly as the contract's "Equivalent model
-setup" says (docs/ai/contract-drafts/cv_cc.md, rev 11-18):
+setup" says (docs/contracts/cv_cc.md, rev 11-18):
   Format(kp_shift=8, ki_shift=12, kd=0, int_limit=2*INT_LIMIT, u_max=U_MAX)
   v_gains = register values for buck/bb, shifted values (GAIN_BOOST) for boost
   i_gains = Gains(kp=1<<16, ki=0, kd=0) every mode, iset = 4095, step(adc_v, 0, mode)

@@ -1,4 +1,4 @@
-// sar_if contract testbench (docs/contracts/sar_if.md rev 11-18, D-20261118-sar-handshake;
+// sar_if contract testbench (docs/ai/contract-drafts/sar_if.md rev 11-18, D-20261118-sar-handshake;
 // REQ-sar_if-01..09). Written from the contract only; the DUT is a black box. Prints one
 // "@@CHECK REQ-sar_if-NN.<cfg>.<name> PASS|FAIL value=<n>" line per check (value = error count
 // unless stated) and "tb: ..." detail lines for the first failures. <cfg> = x<CODE_XOR hex>_t<SAR_TIMEOUT>;

@@ -3,7 +3,7 @@
 -- No logic of its own (contract: docs/ai/contract-drafts/core_top.md): TT ports go straight
 -- to core_top. The sar_* ports go to the SAR macro once its LEF is integrated (Calvin,
 -- D-20261109-floorplan-budget); until then sar_done/sar_data are tied 0 and sar_start/sar_ch
--- are left open, so sar_if only ever times out. ua is not connected inside yet.
+-- are left open (sar_clk too), so sar_if only ever times out. ua is not connected inside yet.
 -- Name tt_um_cdbn_psu is a placeholder until top_module is set in tt/info.yaml.
 library ieee;
 use ieee.std_logic_1164.all;
@@ -31,7 +31,7 @@ begin
       clk => clk, rst_n => rst_n, ena => ena,
       ui_in => ui_in, uo_out => uo_out,
       uio_in => uio_in, uio_out => uio_out, uio_oe => uio_oe,
-      sar_start => open, sar_ch => open,
+      sar_clk => open, sar_start => open, sar_ch => open,
       sar_done => '0', sar_data => (others => '0')
     );
 end architecture rtl;

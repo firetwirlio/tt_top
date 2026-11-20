@@ -78,8 +78,9 @@ The harden experiment in the digital region decides the final fit (PDR/CDR doc a
 
 ## Downsides (accepted)
 - The silicon CV loop was the plan's centrepiece (plan-revA scope "CV/CC"): DEV-20261120-firmware-loop.
-- Loop rate is set by the MCU and the SPI. spi_slave samples SCLK with 2-FF syncs at 50 MHz,
-  so SCLK is about 8 MHz max; a 24-bit read plus a duty write is about 6 to 8 us.
+- Loop rate is set by the MCU and the SPI. spi_slave allows SCLK up to clk/4 = 12.5 MHz
+  (spi_slave contract), so a 24-bit frame is 1.92 us and one EXT_V read plus one duty write is
+  about 4 us. EXT_V / SAR_V refresh once per PWM period (5 us at 200 kHz).
 - No silicon boost-duty cap (it was in mode_fsm, about 0.75). Firmware must clamp DUTY_BOOST;
   WDOG_MAX and OVP remain the silicon backstops (open question for the approver).
 - No VSET <= OVP_LIM clamp (D-20261117-vset-clamp): the setpoint lives in firmware. OVP still trips.

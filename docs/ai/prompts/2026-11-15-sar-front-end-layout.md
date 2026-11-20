@@ -49,3 +49,9 @@ GDS found 9 via3 cuts in the core failing KLayout via3.5 (met3 enclosure 0.09 on
 edges); tt06-sar's own top cell passes because its top level has met3 pads there. Added the
 same pads (section 5 of the assemble script, and standalone fix_via3_enclosure.tcl).
 Result: Magic DRC (precheck script) 0, KLayout BEOL/FEOL/offgrid 0, netlist matches v2.
+
+## 2026-11-19 (Calvin)
+> can you commit these notes to the repo
+> can you put it into the github repo directly?
+
+Context: SAR handoff notes and the draft analog sections for tt/docs/info.md, added under layout/docs/sar_adc_wrap/.

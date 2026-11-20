@@ -155,3 +155,88 @@ simpoints:
     inputs: ["rtl/src/spi_slave/*", "rtl/tb/spi_slave/*", "rtl/regmap/gen/regmap_pkg.vhd"]
     set: full
     owner: blake
+
+  - id: rtl.gate_safety.contract
+    block: gate_safety
+    req_ids: [REQ-gate_safety-01, REQ-gate_safety-02, REQ-gate_safety-03, REQ-gate_safety-04,
+              REQ-gate_safety-05, REQ-gate_safety-06, REQ-gate_safety-07, REQ-gate_safety-08,
+              REQ-gate_safety-09, REQ-gate_safety-10, REQ-gate_safety-11, REQ-gate_safety-12]
+    tool: xsim
+    command: rtl/tb/gate_safety/run_gate_safety_tb.sh
+    limits: {}
+    runtime_est: 1m
+    inputs: ["rtl/src/gate_safety/*", "rtl/src/sync2/*", "rtl/tb/gate_safety/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake
+
+  - id: rtl.regfile.contract
+    block: regfile
+    req_ids: [REQ-regfile-01, REQ-regfile-02, REQ-regfile-03, REQ-regfile-04, REQ-regfile-05,
+              REQ-regfile-06, REQ-regfile-07, REQ-regfile-08, REQ-regfile-09, REQ-regfile-10,
+              REQ-regfile-12]
+    tool: xsim
+    command: rtl/tb/regfile/run_regfile_tb.sh
+    limits: {}
+    runtime_est: 1m
+    inputs: ["rtl/src/regfile/*", "rtl/tb/regfile/*", "rtl/regmap/regmap.yaml", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake
+
+  - id: rtl.protect.contract
+    block: protect
+    req_ids: [REQ-protect-01, REQ-protect-02, REQ-protect-03, REQ-protect-04, REQ-protect-05,
+              REQ-protect-06, REQ-protect-07]
+    tool: xsim
+    command: rtl/tb/protect/run_protect_tb.sh
+    limits: {}
+    runtime_est: 1m
+    inputs: ["rtl/src/protect/*", "rtl/tb/protect/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake
+
+  - id: rtl.sar_if.contract
+    block: sar_if
+    req_ids: [REQ-sar_if-01, REQ-sar_if-02, REQ-sar_if-03, REQ-sar_if-04, REQ-sar_if-05,
+              REQ-sar_if-06, REQ-sar_if-07, REQ-sar_if-08, REQ-sar_if-09]
+    tool: xsim
+    command: rtl/tb/sar_if/run_sar_if_tb.sh
+    limits: {}
+    runtime_est: 1m
+    inputs: ["rtl/src/sar_if/*", "rtl/src/sync2/*", "rtl/tb/sar_if/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake
+
+  - id: rtl.spi_master.contract
+    block: spi_master
+    req_ids: [REQ-spi_master-01, REQ-spi_master-02, REQ-spi_master-03, REQ-spi_master-04, REQ-spi_master-05, REQ-spi_master-06]
+    tool: xsim
+    command: rtl/tb/spi_master/run_spi_master_tb.sh
+    limits: {}
+    runtime_est: 2m
+    inputs: ["rtl/src/spi_master/*", "rtl/src/sync2/*", "rtl/tb/spi_master/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake
+
+  - id: rtl.dbg_mux.contract
+    block: dbg_mux
+    req_ids: [REQ-dbg_mux-01, REQ-dbg_mux-02, REQ-dbg_mux-03]
+    tool: xsim
+    command: rtl/tb/dbg_mux/run_dbg_mux_tb.sh
+    limits: {}
+    runtime_est: 30s
+    inputs: ["rtl/src/dbg_mux/*", "rtl/src/sync2/*", "rtl/tb/dbg_mux/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake
+
+  - id: rtl.core_top.contract
+    block: core_top
+    req_ids: [REQ-core_top-01, REQ-core_top-02, REQ-core_top-03, REQ-core_top-04, REQ-core_top-05,
+              REQ-core_top-06, REQ-core_top-08, REQ-core_top-11, REQ-core_top-12, REQ-core_top-13,
+              REQ-core_top-14]
+    tool: xsim
+    command: rtl/tb/core_top/run_core_top_tb.sh
+    limits: {}
+    runtime_est: 2m
+    inputs: ["rtl/src/**", "rtl/tb/core_top/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake

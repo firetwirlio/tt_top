@@ -44,7 +44,7 @@ Generic: `DIV` (SCLK half-period in clk), default 3. That gives SCLK = clk/6 = 8
 
 ## Out of scope
 - Channels 2 and 3 of a 4-channel part (Vin, Iin for efficiency): not read in rev A.
-- Code normalization and source select (adc_sel). Fault checks (protect).
+- Fault checks (protect, which reads ext_v / ext_i directly since 11-20).
 - ADC power-up or reset sequencing (the ADC124S101 needs none).
 
 ## Answered questions (Blake, 2026-11-17: all as proposed)

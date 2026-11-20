@@ -8,10 +8,10 @@ Sources: docs/plan/plan-revA.md (OCP/OVP/UVP fault latch, max-on-time watchdog);
 | Port | Dir | Width | Description |
 |---|---|---|---|
 | clk, rst_n | in | 1 each | |
-| adc_v, adc_i | in | 12 each | Loop ADC codes (ADC_V, ADC_I), 12-bit normalized |
+| adc_v, adc_i | in | 12 each | External ADC codes (EXT_V, EXT_I) since 11-20 (D-20261120-area-cuts-round2; was ADC_V, ADC_I from adc_sel) |
 | adc_valid | in | 1 | One-clk strobe when a new (adc_v, adc_i) pair is ready |
 | ovp_lim, uvp_lim, ocp_lim | in | 12 each | Applied limits |
-| uvp_arm | in | 1 | UVP active only after soft start (STATUS.ss_done) |
+| uvp_arm | in | 1 | UVP active only while armed; core_top drives CTRL.enable since 11-20 (was STATUS.ss_done) |
 | clear_ovp, clear_uvp, clear_ocp_dig | in | 1 each | W1C strobes |
 | fault_ovp, fault_uvp, fault_ocp_dig | out | 1 each | Sticky flags (fault_ocp_dig ORs into STATUS.fault_ocp with the pin OCP) |
 | fault_out | out | 1 | OR of the three, to gate_safety `fault_in` |

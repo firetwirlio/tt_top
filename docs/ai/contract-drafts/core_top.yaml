@@ -1,5 +1,6 @@
 block: core_top
 status: draft
+revised: 2026-11-20 (D-20261120-area-cuts-round2, firmware loop)
 approved_by: null
 approved_date: null
 sources:
@@ -8,7 +9,7 @@ sources:
   - docs/decisions/D-20261028-tt-top-integration.md
   - docs/decisions/D-20261118-area-cuts.md
   - docs/decisions/D-20261118-sar-handshake.md
-  - docs/decisions/D-20261117-vset-clamp.md
+  - docs/decisions/D-20261120-area-cuts-round2.md
 interface:
   clock: clk
   reset: {name: rst_n, active: low, style: async-assert sync-release}
@@ -41,10 +42,7 @@ interface:
     2: protect.fault_uvp
     3: gate_safety.fault_wdog
     4: gate_safety.fault_kill
-  status_live:
-    "6:5": mode_fsm.mode_cur
-    8: cv_cc.ss_done
-    9: adc_sel.adc_valid
+  status_live: none
   clear_strobes:
     0: [gate_safety.clear_ocp, protect.clear_ocp_dig]
     1: [protect.clear_ovp]
@@ -54,12 +52,13 @@ interface:
   regfile_port_naming: "<reg>_<field>, lower case (regfile.md)"
   debug_groups:
     1: [q1, q2, q3, q4, period_end, sample_strobe, fault_n]
-    2: [sar_clk, sar_valid, ext_cs_n, ext_valid, pair_valid, u_valid, sar_start]
-    3: [mode_cur0, mode_cur1, "0", ss_done, adc_valid, run, enabled]
+    2: [sar_clk, sar_valid, ext_cs_n, ext_valid, ext_sclk, enabled, sar_start]
+    3: [ocp_n_sync, hw_kill_n_sync, enabled, dither_en, fault_out, "0", "0"]
     4: [fault_ocp, fault_ovp, fault_uvp, fault_wdog, fault_kill, test_mode_sync, ext_cmp_sync]
-    5: "u[12:6]"
-    6: "adc_v[11:5]"
-    7: "adc_i[11:5]"
+    5: "sar_code[7:1]"
+    6: "ext_v[11:5]"
+    7: "ext_i[11:5]"
+  firmware_loop: "DUTY_BUCK/DUTY_BOOST -> dpwm d1/d2; protect on ext_v/ext_i/ext_valid; uvp_arm = enabled"
   regmap_fields: [all]
 requirements:
   - {id: REQ-core_top-01, text: "every pin reaches its block per the pin map", limits: {errors: 0}}
@@ -67,15 +66,16 @@ requirements:
   - {id: REQ-core_top-03, text: "reset output values 0x60 / 0x00, 0xE0 after reset", limits: {max_violations: 0}}
   - {id: REQ-core_top-04, text: "gates low combinationally on ena/rst_n/hw_kill_n/ocp_n at the TT ports; no leg overlap", limits: {max_cycles: 0, max_violations: 0}}
   - {id: REQ-core_top-05, text: "faults set STATUS, fault_n low, gates off, enable cleared; both OCP sources clear with one W1C of bit 0", limits: {max_violations: 0}}
-  - {id: REQ-core_top-06, text: "RO register views (SAR_V = raw XOR 0x7F, STATUS live bits, bit 7 = 0)", limits: {errors: 0}}
-  - {id: REQ-core_top-08, text: "open loop end to end after unlock", limits: {tolerance_clk: 0}}
-  - {id: REQ-core_top-09, text: "closed-loop CV at the 3 OP points", limits: {vout_tol_mv: 117, max_periods: 3600}}
-  - {id: REQ-core_top-11, text: "digital OCP trips on ADC_I (external ADC) for both adc_sel settings", limits: {max_periods: 3, max_violations: 0}}
+  - {id: REQ-core_top-06, text: "RO register views (SAR_V = raw XOR 0x7F, EXT_V/EXT_I, STATUS bits 15..5 = 0)", limits: {errors: 0}}
+  - {id: REQ-core_top-08, text: "duty path end to end after unlock; writes apply at the next period start", limits: {tolerance_clk: 0, partial_periods: 0}}
+  - {id: REQ-core_top-11, text: "digital OCP on EXT_I and OVP on EXT_V trip with the duty path running", limits: {max_periods: 3, max_violations: 0}}
   - {id: REQ-core_top-12, text: "removed registers read 0 and their writes change no pin", limits: {differences: 0}}
   - {id: REQ-core_top-13, text: "sar_start level, sar_clk one 16+2*sar_div low pulse per period, sar_ch 0", limits: {tolerance_clk: 0, max_violations: 0}}
-removed_requirements: [REQ-core_top-07, REQ-core_top-10]
+  - {id: REQ-core_top-14, text: "UVP armed only while enabled; UVP_LIM 0 never trips", limits: {max_violations: 0}}
+  - {id: REQ-core_top-15, text: "firmware-in-the-loop CV at the 3 OP points (HIL)", limits: {tbd: "from a model run at the firmware loop rate (Q8)"}}
+removed_requirements: [REQ-core_top-07, REQ-core_top-09, REQ-core_top-10]
 out_of_scope:
   - Block internals (own contracts)
-  - Constant current (firmware)
+  - Control law, soft start, mode choice, CV and CC (firmware)
   - SAR macro analog hookup
   - Layout, harden config, tt/info.yaml

@@ -1,5 +1,7 @@
 # Contract: mode_fsm
 
+> **Removed from silicon 2026-11-20 (D-20261120-area-cuts-round2, firmware loop).** Not instantiated in core_top; the RTL is deleted from rtl/src on rtl/resize-2x2 and kept in history (branch rtl/cvcc-modefsm) for rev B. Firmware now does what this block did.
+
 Status: **draft** (agent, Opus 5.5, 2026-11-17). Needs Blake's approval.
 Machine-readable copy: `mode_fsm.yaml`. Reference behaviour: hil/model/psumodel/dpwm.py (`ModeMapper`); the differences are listed below.
 Sources: docs/plan/plan-revA.md (mode FSM buck / buck-boost / boost with hysteresis); docs/architecture.md "Control loops"; regmap CTRL.mode_force, CTRL.loop_en, MODE_HYST, PWM_PERIOD, DUTY_BUCK, DUTY_BOOST, DUTY_ACT, STATUS.mode_cur; dpwm contract (d >= period = active switch on all period); gate_safety draft REQ-09 (Q1 max-on watchdog).

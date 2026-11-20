@@ -18,3 +18,16 @@ whats the handoff here, but its probably cuz it needs to be smaller hence we nee
   + rtl/sar-spim-adcsel-dbg. Updated core_top to the rev 11-18 core_top contract draft.
 - Measured area with GHDL + Yosys + sky130_fd_sc_hd tt (pre-placement). Wrote
   D-20261120-area-cuts-round2 (proposed) with the numbers and cut packages.
+
+## Follow-up prompt (Blake, 2026-11-20)
+go with the firmware loop, then simplify and get a throughough PDR/CDR document ready for my
+review. allow other halted chates to finisht ehir work.
+
+## What the session did next
+- D-20261120-area-cuts-round2 accepted (firmware loop); DEV-20261120-firmware-loop.
+- regmap.yaml cut and regenerated; regfile, core_top rewritten; cv_cc, mode_fsm, adc_sel RTL
+  removed; regfile applied shadow copies dropped (dpwm already captures at period start).
+- Contract drafts core_top and regfile revised; cv_cc, mode_fsm, adc_sel drafts marked removed.
+- core_top 38.0k -> 20.0k um2 pre-placement; harden experiment in a 142 x 220 um die.
+- PDR/CDR review doc written as a Claude Doc for Blake.
+- Peer session area-19-25k-branches told about the branch; it was read-only, no collision.

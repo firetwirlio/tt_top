@@ -1,11 +1,11 @@
 ---
 id: D-20261120-area-cuts-round2
-title: Area cuts round 2, fit the digital core in x 190..332 beside the final SAR block
-status: proposed
+title: Area cuts round 2, firmware loop, to fit the digital core in x 190..332 beside the final SAR block
+status: accepted
 date: 2026-11-20
 author: agent (Claude Opus 5.5), requested by Blake
-approver:
-scope: rtl, regmap, cv_cc, mode_fsm, regfile, adc_sel, dpwm, dbg_mux, core_top, fw, plan
+approver: Blake (2026-11-20, "go with the firmware loop, then simplify")
+scope: rtl, regmap, cv_cc, mode_fsm, regfile, adc_sel, core_top, layout/digital, fw, hil, plan
 supersedes: []
 ---
 ## Context
@@ -15,8 +15,8 @@ is the left column of D-20261109-floorplan-budget, so the digital core keeps x 1
 142 x 220 um = 31k um2. At 55 to 60 % placement density that holds about **17 to 19k um2** of cells.
 
 Measured 2026-11-20, after round 1 (D-20261118-area-cuts) and with core_top updated to the rev
-11-18 contract (branch rtl/resize-2x2). GHDL 7.0-dev synth + Yosys 0.70 (iic-osic-tools 2026.10) + sky130_fd_sc_hd tt_025C_1v80,
-pre-placement, no buffering or fill:
+11-18 contract. GHDL 7.0-dev synth + Yosys 0.70 (iic-osic-tools 2026.10) + sky130_fd_sc_hd
+tt_025C_1v80, pre-placement, no buffering or fill:
 
 | Block | Area um2 | FF area um2 (~count) | Logic um2 |
 |---|---|---|---|
@@ -33,46 +33,60 @@ pre-placement, no buffering or fill:
 | dbg_mux | 445 | 175 | 270 |
 | **core_top (flattened)** | **38,018** | **17,550 (697 FFs)** | 20,468 |
 
-The core is about **2x over** budget. The flip-flops alone (17.5k) fill the budget. Code-only
-changes that keep every contract (serial mode_fsm, a leaner regfile read mux) are worth about
-3 to 5k um2. That is not enough, so functions have to leave silicon.
+About 2x over budget. Code-only changes that keep every contract were worth 3 to 5k um2, so
+functions had to leave silicon. The options considered were: code-only (33 to 35k), lean silicon
+CV with fixed gains (27 to 29k, does not fit even with the SAR rotated), and the firmware loop.
 
-## Options (estimates; FF ~25 um2 + ~15-20 um2 of read mux per register bit)
+## Decision
+**Firmware loop.** Silicon is the safe power-stage front end; firmware closes CV and CC.
 
-| | Package | Removes | Est. core | Fits 17-19k? |
-|---|---|---|---|---|
-| 1 | Code only (no contract change) | serial mode_fsm compare chain, regfile mux trim | 33 to 35k | No |
-| 2 | Lean silicon CV | 1 + KP_V, KI_V, GAIN_BOOST, INT_LIMIT, SS_RATE, MODE_HYST as generics; SCRATCH; PWM dither; adc_sel (V = SAR, I = ext fixed); dbg_mux 3 groups | about 27 to 29k | No. Not even with the rotated SAR (option D, +10k region, about 24k cells) |
-| **3** | **Firmware loop (recommended)** | 2's register cuts + cv_cc + mode_fsm + VSET + CTRL.loop_en/mode_force + DUTY_ACT. Firmware reads SAR_V / EXT_V / EXT_I over SPI and writes DUTY_BUCK / DUTY_BOOST (shadowed, applied at period_end) | about 18 to 20k | Yes at about 60 %; confirm at harden |
+1. cv_cc, mode_fsm and adc_sel leave silicon. Their RTL is deleted from rtl/src (kept in history
+   on rtl/cvcc-modefsm and rtl/sar-spim-adcsel-dbg for rev B). Their contract drafts are marked removed.
+2. DUTY_BUCK / DUTY_BOOST (10.4, dither kept) drive dpwm `d1` / `d2` directly.
+3. protect watches the external ADC pair (EXT_V, EXT_I, ext_valid). UVP is armed while
+   CTRL.enable = 1; UVP_LIM resets to 0, which never trips, and firmware raises it after soft start.
+4. Registers removed (read 0, writes ignored, REQ-regfile-10): SCRATCH (0x01), MODE_HYST (0x0C),
+   VSET (0x10), KP_V (0x12), KI_V (0x13), GAIN_BOOST (0x16), INT_LIMIT (0x17), SS_RATE (0x18),
+   ADC_V (0x1D), ADC_I (0x1E), DUTY_ACT (0x23); CTRL.mode_force / loop_en / adc_sel;
+   STATUS.mode_cur / ss_done / adc_valid. Kept addresses and bit positions are unchanged
+   (CTRL.dither_en stays at bit 5).
+5. **Simplification inside the decision:** the regfile no longer keeps applied copies of the
+   shadow registers. dpwm already captures period, d1, d2 and dead time at each period start
+   (REQ-dpwm-07), and the regfile copy loaded one clk after that capture, so it only added a
+   period of latency and 48 FFs. A duty write now applies at the next period start.
+6. Debug groups 2, 3, 5 to 7 show the external ADC and SAR codes instead of loop signals.
 
-## Decision (proposed)
-Package 3. Silicon becomes the safe power-stage front end: SPI register file, DPWM (two duty
-registers, deadtime, sample point), gate_safety unchanged, protect (OVP/UVP/digital OCP) and
-the pin OCP unchanged, sar_if and spi_master capture. CV and CC both run in firmware, like CC
-already does after round 1.
+Unchanged: the pin map, gate_safety and every gate-safety rule, the unlock sequence, fault latching
+and W1C, pin OCP, digital OCP/OVP/UVP, sar_if and the SAR handshake, spi_slave, spi_master, dpwm.
 
-Gate-safety rules, the unlock sequence, the fault latching and the pin map do not change.
+## Result
+core_top after the cut: **20.0k um2, 431 FFs** (same flow as above), down from 38.0k / 697.
 
-## Downsides
-- The silicon CV loop is the plan's centrepiece (plan-revA scope "CV/CC"). Loop rate is set by
-  the MCU and the SPI: spi_slave samples SCLK with 2-FF syncs at 50 MHz, so SCLK about 8 MHz
-  max. A read pair plus a duty write takes about 8 us, so 10 to 50 kHz loop rates are possible
-  but firmware-bound. Needs a plan deviation (DEV-) and a firmware loop task.
-- Throws away the verified cv_cc and mode_fsm RTL and benches (keep them in git for rev B).
-- Contracts to change: regfile, core_top, dpwm (dither), dbg_mux, adc_sel (removed), cv_cc and
-  mode_fsm (removed), the HIL closed-loop sim points (REQ-core_top-09 moves to a firmware-in-loop
-  HIL test).
+| Block | Area um2 |
+|---|---|
+| regfile | 6,078 |
+| dpwm | 4,362 |
+| spi_slave | 2,935 |
+| spi_master | 2,390 |
+| gate_safety | 1,592 |
+| sar_if | 1,431 |
+| protect | 865 |
+| dbg_mux | 445 |
 
-## Alternatives
-- Package 2 + rotate the SAR (option D in docs/reviews/2026-11-17/sar-layout-options.md):
-  keeps a silicon loop with fixed gains, still about 4k over on estimates, and redoes Calvin's
-  layout a week before submit. Not recommended.
-- Package 1, then harden and see: cheap, but the gap is too large for density alone to close.
+Dither costs 0.6k um2 (19.4k without it) and was kept for the extra 4 bits of duty resolution.
+The harden experiment in the digital region decides the final fit (PDR/CDR doc and PR).
 
-## Keep in mind
-- Every number above is pre-placement. Issue #5's first real harden number decides the final fit.
-  Re-run the measure after the cuts.
+## Downsides (accepted)
+- The silicon CV loop was the plan's centrepiece (plan-revA scope "CV/CC"): DEV-20261120-firmware-loop.
+- Loop rate is set by the MCU and the SPI. spi_slave samples SCLK with 2-FF syncs at 50 MHz,
+  so SCLK is about 8 MHz max; a 24-bit read plus a duty write is about 6 to 8 us.
+- No silicon boost-duty cap (it was in mode_fsm, about 0.75). Firmware must clamp DUTY_BOOST;
+  WDOG_MAX and OVP remain the silicon backstops (open question for the approver).
+- No VSET <= OVP_LIM clamp (D-20261117-vset-clamp): the setpoint lives in firmware. OVP still trips.
+- Retires the sim points of the removed blocks and REQ-core_top-09 (silicon closed loop). A
+  firmware-in-the-loop HIL test replaces it (REQ-core_top-15, limits from a model run).
 
 ## Links
 - D-20261109-floorplan-budget, D-20261118-area-cuts, D-20261118-sar-macro-source (Calvin)
 - docs/reviews/2026-11-17/sar-layout-options.md, issue #5
+- docs/ai/contract-drafts/core_top.md, regfile.md (rev 11-20)

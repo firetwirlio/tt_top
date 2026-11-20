@@ -20,6 +20,10 @@ unlock_key_tbd: "Key value proposed at bootstrap; confirm at the 10-29 freeze"
 #
 # 2026-11-18 (D-20261118-area-cuts): ISET, KP_I, KI_I, SAR_I, PUF_* registers, CTRL.puf_en and
 # STATUS.cc_active removed. The other addresses are unchanged; removed addresses read 0.
+# 2026-11-20 (D-20261120-area-cuts-round2, firmware loop): SCRATCH, MODE_HYST, VSET, KP_V, KI_V,
+# GAIN_BOOST, INT_LIMIT, SS_RATE, ADC_V, ADC_I, DUTY_ACT, CTRL.mode_force/loop_en/adc_sel and
+# STATUS.mode_cur/ss_done/adc_valid removed. Firmware closes CV and CC: it reads SAR_V / EXT_V /
+# EXT_I and writes DUTY_BUCK / DUTY_BOOST. Kept addresses unchanged; removed addresses read 0.
 
 registers:
   - name: ID
@@ -29,20 +33,11 @@ registers:
       - {name: version, lsb: 0, width: 8, access: ro, reset: 0x01, desc: Register map / RTL version}
       - {name: chip, lsb: 8, width: 8, access: ro, reset: 0x26, desc: Chip ID, tbd: "0x26 (SKY26) proposed"}
 
-  - name: SCRATCH
-    addr: 0x01
-    desc: Link test register; reads back what was written
-    fields:
-      - {name: value, lsb: 0, width: 16, access: rw, reset: 0x0000, desc: Scratch value}
-
   - name: CTRL
     addr: 0x02
     desc: Global control
     fields:
       - {name: enable, lsb: 0, width: 1, access: rw, reset: 0, desc: Enable gate drive (needs the LOCK unlock sequence)}
-      - {name: mode_force, lsb: 1, width: 2, access: rw, reset: 0, desc: "0 auto, 1 buck, 2 buck-boost, 3 boost"}
-      - {name: loop_en, lsb: 3, width: 1, access: rw, reset: 0, desc: "1 closed loop (CV; CC is in firmware via VSET), 0 open loop from DUTY_BUCK / DUTY_BOOST"}
-      - {name: adc_sel, lsb: 4, width: 1, access: rw, reset: 0, desc: "Loop feedback source: 0 on-chip SAR, 1 external ADC"}
       - {name: dither_en, lsb: 5, width: 1, access: rw, reset: 1, desc: Enable 4-bit DPWM dither, tbd: "Reset 1 proposed (dither is required at 8-bit SAR)"}
 
   - name: STATUS
@@ -54,9 +49,6 @@ registers:
       - {name: fault_uvp, lsb: 2, width: 1, access: w1c, reset: 0, desc: Under-voltage (UVP_LIM)}
       - {name: fault_wdog, lsb: 3, width: 1, access: w1c, reset: 0, desc: Max-on-time watchdog}
       - {name: fault_kill, lsb: 4, width: 1, access: w1c, reset: 0, desc: hw_kill_n asserted}
-      - {name: mode_cur, lsb: 5, width: 2, access: ro, reset: 0, desc: "Current mode: 1 buck, 2 buck-boost, 3 boost"}
-      - {name: ss_done, lsb: 8, width: 1, access: ro, reset: 0, desc: Soft-start finished}
-      - {name: adc_valid, lsb: 9, width: 1, access: ro, reset: 0, desc: Selected ADC has produced a valid reading}
 
   - name: LOCK
     addr: 0x04
@@ -73,7 +65,7 @@ registers:
 
   - name: DUTY_BUCK
     addr: 0x09
-    desc: Open-loop buck-leg duty
+    desc: Buck-leg duty, written by the firmware loop
     shadow: true
     fields:
       - {name: dither, lsb: 0, width: 4, access: rw, reset: 0, desc: Fractional duty (dither)}
@@ -81,7 +73,7 @@ registers:
 
   - name: DUTY_BOOST
     addr: 0x0A
-    desc: Open-loop boost-leg duty
+    desc: Boost-leg duty, written by the firmware loop
     shadow: true
     fields:
       - {name: dither, lsb: 0, width: 4, access: rw, reset: 0, desc: Fractional duty (dither)}
@@ -96,55 +88,12 @@ registers:
       - {name: rise, lsb: 0, width: 5, access: rw, reset: 5, desc: Rising-edge dead time in clk (20 ns steps), tbd: "Reset 5 (100 ns) proposed"}
       - {name: fall, lsb: 5, width: 5, access: rw, reset: 5, desc: Falling-edge dead time in clk (20 ns steps), tbd: "Reset 5 (100 ns) proposed"}
 
-  - name: MODE_HYST
-    addr: 0x0C
-    desc: Mode FSM duty thresholds with hysteresis
-    fields:
-      - {name: buck_bb, lsb: 0, width: 8, access: rw, reset: 25, desc: "Buck-leg off margin in counts (mode_fsm contract, Blake 2026-11-17)"}
-      - {name: bb_boost, lsb: 8, width: 8, access: rw, reset: 50, desc: "Buck-boost span in counts (mode_fsm contract, Blake 2026-11-17)"}
-
   - name: WDOG_MAX
     addr: 0x0D
     desc: Max-on-time watchdog limit per gate
     locked: true
     fields:
       - {name: max_on, lsb: 0, width: 12, access: rw, reset: 0xFFF, desc: Max gate high time in clk counts, tbd: "Width 12 proposed (> one 10-bit period)"}
-
-  - name: VSET
-    addr: 0x10
-    desc: CV target
-    fields:
-      - {name: code, lsb: 0, width: 12, access: rw, reset: 0, desc: Vout target as a 12-bit ADC code, tbd: "Codes normalized to 12 bits (SAR left-aligned) proposed"}
-
-  - name: KP_V
-    addr: 0x12
-    desc: CV proportional gain
-    fields:
-      - {name: gain, lsb: 0, width: 8, access: rw, reset: 0, desc: Fixed-point gain, tbd: "Width and format from the Python model"}
-
-  - name: KI_V
-    addr: 0x13
-    desc: CV integral gain
-    fields:
-      - {name: gain, lsb: 0, width: 8, access: rw, reset: 0, desc: Fixed-point gain, tbd: "Width and format from the Python model"}
-
-  - name: GAIN_BOOST
-    addr: 0x16
-    desc: Gain set select / scale for boost mode (gain scheduling)
-    fields:
-      - {name: scale, lsb: 0, width: 8, access: rw, reset: 0, desc: Boost-mode gain scale, tbd: "Encoding from the Python model"}
-
-  - name: INT_LIMIT
-    addr: 0x17
-    desc: Integrator anti-windup clamp
-    fields:
-      - {name: limit, lsb: 0, width: 12, access: rw, reset: 0, desc: Integrator clamp, tbd: "Width from the Python model"}
-
-  - name: SS_RATE
-    addr: 0x18
-    desc: Soft-start ramp step
-    fields:
-      - {name: step, lsb: 0, width: 8, access: rw, reset: 1, desc: Setpoint step per PWM period, tbd: "Units from the Python model"}
 
   - name: OVP_LIM
     addr: 0x19
@@ -172,18 +121,6 @@ registers:
       - {name: sar_div, lsb: 10, width: 4, access: rw, reset: 0, desc: "sar_clk low (convert) time = 16 + 2*sar_div clk (D-20261118-sar-handshake)"}
       - {name: ch_en, lsb: 14, width: 2, access: rw, reset: 3, desc: "Bit 0 enables SAR Vout conversions; bit 1 is unused (Vout-only SAR)"}
 
-  - name: ADC_V
-    addr: 0x1D
-    desc: Vout code closing the loop (selected by CTRL.adc_sel)
-    fields:
-      - {name: code, lsb: 0, width: 12, access: ro, reset: 0, desc: Vout code}
-
-  - name: ADC_I
-    addr: 0x1E
-    desc: Iout code closing the loop (selected by CTRL.adc_sel)
-    fields:
-      - {name: code, lsb: 0, width: 12, access: ro, reset: 0, desc: Iout code}
-
   - name: SAR_V
     addr: 0x1F
     desc: Latest on-chip SAR code, channel 0 (Vout)
@@ -201,13 +138,6 @@ registers:
     desc: Latest external ADC code, Iout
     fields:
       - {name: code, lsb: 0, width: 12, access: ro, reset: 0, desc: External ADC code}
-
-  - name: DUTY_ACT
-    addr: 0x23
-    desc: Duty currently applied
-    fields:
-      - {name: dither, lsb: 0, width: 4, access: ro, reset: 0, desc: Fractional duty}
-      - {name: integer, lsb: 4, width: 10, access: ro, reset: 0, desc: Integer duty in clk counts}
 
   - name: RAW_IN
     addr: 0x24

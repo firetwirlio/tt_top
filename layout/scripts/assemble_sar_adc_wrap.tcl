@@ -13,8 +13,12 @@
 #   mux             x 137.6 - 154.2  y 5.4 - 24.6  (unchanged)
 #   wiring channel  x 140 - 145    y  85 - 209
 #   clock block     x 146 - 170.8  y  83.3 - 199   (transposed)
-#   VPWR / VGND     metal4 strips x 154-157 / 160-163, y 5 - 220.76
+#   VPWR / VGND     metal4 strips x 154-157 / 160-163, y 5 - 209 (outline trimmed 2026-11-22)
 #   reference       resistors x 157.5 - 173, y 6 - 26; cap column x 171.6 - 187.5
+#   outline         190 x 209 (was 190 x 225.76; top strip freed for digital cells)
+#                   The GDS prBoundary (235/4) must be 190 x 209. Magic writes it
+#                   doubled, so fix it in KLayout after export (never re-export
+#                   with Magic for tapeout: it also re-derives urpm at 0.75 um).
 #   pins            right edge (metal3): sar_data[7:0], sar_clk, sar_start,
 #                   sar_done, sar_ch; bottom edge: in_iout, in_vout
 
@@ -78,8 +82,8 @@ set ytop [expr {$oy + 1.39}]
 
 # ---- 1. power strips and bottom pins
 set xvp 155.5; set xvg 161.5
-pin VPWR metal4 154 5 157 220.76
-pin VGND metal4 160 5 163 220.76
+pin VPWR metal4 154 5 157 209
+pin VGND metal4 160 5 163 209
 pin in_iout metal3 132 0 134 2
 pin in_vout metal3 151 0 153 2
 

@@ -6,13 +6,13 @@ MACRO sar_adc_wrap
   CLASS BLOCK ;
   FOREIGN sar_adc_wrap ;
   ORIGIN 0.000 0.000 ;
-  SIZE 190.000 BY 225.760 ;
+  SIZE 190.000 BY 209.000 ;
   PIN VPWR
     DIRECTION INOUT ;
     USE POWER ;
     PORT
       LAYER met4 ;
-        RECT 154.000 5.000 157.000 220.760 ;
+        RECT 154.000 5.000 157.000 209.000 ;
     END
   END VPWR
   PIN VGND
@@ -20,7 +20,7 @@ MACRO sar_adc_wrap
     USE GROUND ;
     PORT
       LAYER met4 ;
-        RECT 160.000 5.000 163.000 220.760 ;
+        RECT 160.000 5.000 163.000 209.000 ;
     END
   END VGND
   PIN in_iout

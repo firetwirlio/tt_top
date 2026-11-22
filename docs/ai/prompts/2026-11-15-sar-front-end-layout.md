@@ -55,3 +55,8 @@ Result: Magic DRC (precheck script) 0, KLayout BEOL/FEOL/offgrid 0, netlist matc
 > can you put it into the github repo directly?
 
 Context: SAR handoff notes and the draft analog sections for tt/docs/info.md, added under layout/docs/sar_adc_wrap/.
+
+## 2026-11-22 (Calvin)
+> Lets do option a
+
+Context: option A = trim the SAR block outline to 190 x 209 um so the top strip goes to digital cells (round 3 of D-20261120-area-cuts-round2). Also fixes the double-size prBoundary in the GDS.

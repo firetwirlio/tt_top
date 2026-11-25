@@ -6,7 +6,7 @@ MACRO sar_adc_wrap
   CLASS BLOCK ;
   FOREIGN sar_adc_wrap ;
   ORIGIN 0.000 0.000 ;
-  SIZE 190.000 BY 209.000 ;
+  SIZE 190.000 BY 211.000 ;
   PIN VPWR
     DIRECTION INOUT ;
     USE POWER ;

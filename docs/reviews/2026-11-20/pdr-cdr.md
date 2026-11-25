@@ -1,13 +1,145 @@
-# ttsky26d-psu digital core: PDR/CDR (firmware loop, rev 11-20)
+# ttsky26d-psu digital core: PDR/CDR (firmware loop, rev 11-20, round 3 on 11-25)
 
 Review copy committed 2026-11-23 for Blake. Live doc (same content, diagram rendered):
 https://claude.ai/artifact/KQNWmogmA6caScjT8MfoKa
 
 Branches: RTL and docs `rtl/resize-2x2` (draft PR #43), benches `verif/resize-2x2` (draft PR #44).
-Records: docs/decisions/D-20261120-area-cuts-round2.md, docs/plan/deviations/DEV-20261120-firmware-loop.md,
+Records: docs/decisions/D-20261125-area-cuts-round3.md, docs/decisions/D-20261120-area-cuts-round2.md, docs/plan/deviations/DEV-20261120-firmware-loop.md,
 docs/ai/contract-drafts/core_top.md and regfile.md (rev 11-20).
 
-## Summary
+## Round 3 update (2026-11-25): it fits
+
+Round 3 (D-20261125-area-cuts-round3) takes core_top from 20.0k to 16.9k um2 (431 -> 364
+flip-flops). The same 142 x 220 um harden experiment now routes with zero DRC errors.
+
+**What changed.** Dither and the firmware boost clamp were kept, as you asked.
+
+- **spi_slave, implementation only.** One shift register carries the address, the write data
+  and MISO: 76 -> 38 flip-flops, 2.9k -> 1.7k um2. Its approved contract is unchanged.
+- **8-bit limit and watchdog fields.** OVP_LIM, UVP_LIM, OCP_LIM and WDOG_MAX store bits 11:4.
+  Firmware still writes 12-bit values. Trips land on 16-code (0.4 %) and 16-clk (0.32 us) steps.
+  - core_top pads OVP, OCP and WDOG with 1111 and UVP with 0000.
+  - protect and gate_safety are unchanged.
+- **Fixed debug pins.** dbg_mux and DBG_MUX are gone. uio[7:1] show sar_clk, raw sar_done,
+  sar_valid, sample_strobe, period_end, ext_valid and enabled: the SAR timing Calvin needs at
+  bring-up. The old groups mostly repeated uo[7:1].
+- **ADC_CFG.ch_en** is 1 bit.
+
+Each register bit costs about 36 um2, not 25: a reset flip-flop plus the 2:1 hold mux that
+keeps its value between writes. That is why the register cuts paid off more than the
+flip-flop count suggests.
+
+| Harden in 142 x 220 um (met1 to met4) | Round 2 (20.0k) | Round 3 (16.9k) |
+| --- | --- | --- |
+| Placed std cells (taps and repair buffers included) | 21.3k um2, 73.9 % | **18.1k um2, 62.8 %** |
+| Global route | 91 % used, overflow 1,190 | **43 % used, overflow 0** |
+| Detailed route | 3,972 violations after 14 iterations | **0 after 6 iterations** |
+| Magic / KLayout DRC, LVS, antenna | not reached | **0 / 0 / 0 / 0** |
+| Setup / hold (all corners) | not reached | **met** (setup WS 1.02 ns, hold WS 0.11 ns) |
+| Max slew | not reached | 327 violations, ss corner only; rerun with repair margin in progress |
+
+**Still to do before tapeout**
+- Harden the real top cell, with the SAR macro placed and the x < 190 blockage (Q12). The
+  experiment used a bare 142 x 220 um die with automatic pin placement.
+- In the real top cell, the TT pins sit on the top edge above the SAR, so their routes cross
+  the free strip above y 208.7. Calvin's trim (R1 d) would add margin there, but the core no
+  longer depends on it.
+
+## Boost clamp in firmware: the risk in detail (Q9, decided: firmware)
+
+The silicon 0.75 boost-duty cap lived in mode_fsm and only acted in closed loop. Now nothing in
+silicon limits DUTY_BOOST. dpwm still keeps dead time on every duty, and gate_safety still
+interlocks each leg, so shoot-through stays impossible. Two failure modes remain.
+
+**1. Q3 held on (DUTY_BOOST >= PWM_PERIOD, a firmware bug or a corrupted write).** In boost
+mode Q1 is also on, so the full Vin sits across the inductor (L = 22 uH). The current ramps at
+Vin / L. gate_safety stops it only when the watchdog trips, after WDOG_MAX + 1 clk.
+
+| Vin | di/dt | Extra current at reset WDOG_MAX (4095 clk = 82 us) | At WDOG_MAX = 271 clk (5.4 us) |
+| --- | --- | --- | --- |
+| 5 V | 0.23 A/us | about 19 A | about 1.2 A |
+| 12 V | 0.55 A/us | about 45 A | about 3.0 A |
+| 20 V | 0.91 A/us | about 74 A | about 4.9 A |
+
+At the reset value the watchdog is far too late: the inductor saturates and the switches fail
+first. Three guards cover this case:
+
+- **Pin OCP (ui[4], ocp_n), the only sub-microsecond guard.** A board comparator on the switch or
+  inductor current forces Q1..Q4 low combinationally (REQ-gate_safety-04), with no firmware
+  involved. On this board it is mandatory.
+- **Digital OCP.** It uses EXT_I once per period and needs 2 consecutive pairs: at least 10 us.
+- **The watchdog**, but only once firmware has lowered WDOG_MAX.
+
+**2. Boost duty too high but below 100 % (for example 0.9 instead of 0.75).**
+- The ideal gain 1/(1-D) climbs past 4, and Vout runs toward 10 x Vin.
+- OVP (EXT_V, 2 consecutive pairs, 10 to 15 us) and OCP catch it.
+- Overshoot grows with how fast Vout rises in those 10 to 15 us.
+- Both checks depend on the external ADC; without it there is no OVP.
+
+**What makes the firmware-only clamp acceptable.**
+1. **Firmware clamps in one place.** A single function writes DUTY_BOOST and clamps it to
+   0.75 x PWM_PERIOD (187 counts at 250).
+2. **Firmware sets the guards before enabling.** WDOG_MAX = 0x110 (271 clk, just over one
+   period), plus OVP_LIM and OCP_LIM, all before the unlock + enable. It never raises
+   PWM_PERIOD without first raising WDOG_MAX, which is locked and needs the key while enabled.
+3. **The board fits the ocp_n comparator.**
+4. **Recommended, no area cost: change the WDOG_MAX reset from 0xFF (4095 clk) to 0x10
+   (271 clk).** Then a firmware that forgets item 2 is still protected. The catch is that
+   firmware must raise WDOG_MAX before it sets a PWM period above about 270 clk. This is a
+   safety default, so it needs your yes (Q13).
+
+## HIL firmware loop rate and tolerance (Q8): the options
+
+**How the numbers were made.** I ran the repo's power-stage model (hil/model):
+- with a scratch wrapper that runs the existing PI every K PWM periods;
+- with KI and the soft-start rate scaled by K, so their per-millisecond effect is unchanged;
+- with gains otherwise not retuned;
+- with feedback from the 12-bit external ADC and a 2-period apply delay;
+- at the model's standard 10 -> 90 -> 10 % load step at each operating point.
+
+The wrapper is not committed.
+
+| K (periods per update) | Loop rate | MCU time budget per update | Stable at all 3 OPs | Dip buck / bb / boost (V) | Boost settle (ms) |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 200 kHz | 5 us (SPI alone takes about 4 us) | yes | 1.69 / 1.46 / 1.85 | 3.8 |
+| 4 | 50 kHz | 20 us | yes | 1.67 / 1.49 / 1.87 | 3.9 |
+| 10 | 20 kHz | 50 us | yes | 1.67 / 1.38 / 1.91 | 4.0 |
+| 20 | 10 kHz | 100 us | yes | 1.72 / 1.39 / 1.99 | 4.2 |
+| 40 | 5 kHz | 200 us | **no**: boost never settles | - | - |
+
+**What the table shows.**
+- Down to about 10 kHz the firmware loop costs almost nothing. The load-step dip of 1.4 to 2.0 V
+  is set by the 47 uF output capacitor, not by the loop.
+- The loop breaks between 10 and 5 kHz, in boost first: the boost right-half-plane zero limits
+  the bandwidth anyway.
+- At K = 10, buck shows a 285 mV peak-to-peak limit cycle, against 113 mV at K = 1. Its mean
+  error is still 6 mV. Firmware gains should be retuned per rate with design.tune().
+
+**Options**
+
+- **A. K = 4 (50 kHz).** Matches the silicon loop's numbers. It needs SPI with DMA on a fast
+  MCU (Cortex-M4 class, 80 MHz or more), with 16 us of compute after the 4 us of SPI.
+- **B. K = 10 (20 kHz), recommended nominal.** Within about 5 % of the silicon loop. Any MCU
+  can do it, and the SPI takes 8 % of the budget.
+- **C. K = 20 (10 kHz).** The slow-MCU corner; still meets the limits below.
+- **D. Host over UART (1 kHz or slower).** Does not hold boost. Useful only for steady-state
+  smoke tests.
+
+**Proposed REQ-core_top-15 limits.** Run at K = 10, and also at K = 20, at all three OPs:
+- stable, and the final mode matches the OP;
+- mean Vout over 16 periods within +-117 mV of VSET after soft start (the old silicon-loop
+  limit; the model gives -6 / -43 / -79 mV at K = 10);
+- 10 -> 90 % load-step dip <= 2.2 V;
+- settle <= 5 ms;
+- run limits: 3600 periods for soft start, 7500 total.
+
+These have about 10 % margin over the model at K = 20, because the HIL plant RTL is not the
+Python model. Once you confirm, REQ-15 gets these limits and the HIL sim point can be written.
+
+## Summary (rev 11-20, before round 3)
+
+Kept as reviewed on 11-23; the round 3 section above supersedes its fit verdict and decisions 1 and 2.
+
 
 The firmware-loop cut halves the digital core, from 38.0k to 20.0k um2, and every contract bench
 passes. But the first harden beside Calvin's SAR still fails to route, so one more small round of
@@ -146,6 +278,8 @@ fraction spread over 16 periods. At 250 counts per period the integer step is 0.
 dither gives 0.025 %.
 
 ## Register map
+
+As of rev 11-20. Round 3 (above) narrows WDOG_MAX and the three limits to bits 11:4, makes ADC_CFG.ch_en 1 bit and removes DBG_MUX (0x30): 17 registers.
 
 The map drops from 29 to 18 registers. Every kept register keeps its address and bit positions.
 Every removed address reads 0 and ignores writes (REQ-regfile-10). Source: `rtl/regmap/regmap.yaml`,
@@ -360,10 +494,11 @@ Recommended: (a) + (c) + (d), then re-harden with the SAR macro placed.
 
 **Open questions for you**
 
-- Q8. Firmware loop rate for the HIL test (one update per 4 to 20 PWM periods?) and its Vout tolerance.
-- Q9. Firmware-only boost clamp, or keep a fixed silicon clamp at 0.75 (about 0.3k um2)?
-- Q10. OK to retire the cv_cc, mode_fsm and adc_sel sim points and REQ-core_top-09, per the accepted decision?
-- Q11. Approve the revised contract drafts core_top and regfile (rev 11-20) so they can move to docs/contracts/?
+- Q8. Loop rate and tolerance: options and proposed limits in "HIL firmware loop rate" above; confirm K = 10 nominal, K = 20 corner and the limits.
+- Q9. Decided 11-25: firmware clamp. Risk and required firmware/board guards in "Boost clamp in firmware" above.
+- Q13 (new). Change the WDOG_MAX reset from 0xFF (4095 clk) to 0x10 (271 clk) so a forgetful firmware is still protected?
+- Q10. Decided 11-25: yes ("all contracts approved"); dbg_mux joins them after round 3.
+- Q11. Decided 11-25: approved. gate_safety, protect, sar_if and spi_master move to docs/contracts as they were. core_top and regfile changed again in round 3 (rev 11-25 deltas listed in each draft); they need a one-line OK before they move.
 - Q12. Next harden: add the SAR macro (GDS + LEF from calvin/sar-front-end) and the x < 190 blockage to layout/digital/tt_um_cdbn_psu/config.yaml now?
 
 **Review checklist**

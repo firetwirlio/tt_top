@@ -21,7 +21,7 @@ Sources: docs/architecture.md "Block diagram", "Pin map", "SAR interface"; D-202
 | uio_oe | out | 8 | Constant 0xFF |
 | ua[0], ua[1] | analog | 2 | Vout sense to the SAR front end; ua[1] (Iout) is not converted on chip (tt_um only; core_top doesn't see them) |
 | sar_clk | out (core_top) | 1 | To the SAR CKS: sar_if.sar_clk (idle high, one T_LOW low pulse per period) |
-| sar_start | out (core_top) | 1 | To the SAR ENABLE: sar_if.sar_start (level = ADC_CFG.ch_en[0] out of reset) |
+| sar_start | out (core_top) | 1 | To the SAR ENABLE: sar_if.sar_start (level = ADC_CFG.ch_en out of reset) |
 | sar_ch | out (core_top) | 1 | To the SAR mux: constant 0 |
 | sar_done, sar_data | in (core_top) | 1, 8 | From the SAR, async (to sar_if.sar_done_raw, sar_data_raw) |
 
@@ -62,7 +62,7 @@ Regfile ports use the pinned `<reg>_<field>` names (regfile.md "Port naming"), l
 | duty_buck_integer & duty_buck_dither | regfile | dpwm `d1` (14 bits, 10.4) |
 | duty_boost_integer & duty_boost_dither | regfile | dpwm `d2` (14 bits, 10.4) |
 | sample_strobe | dpwm | sar_if, spi_master |
-| adc_cfg_ch_en(0), adc_cfg_sar_div | regfile | sar_if `ch_en0`, `sar_div`. adc_cfg_ch_en(1) is unconnected |
+| adc_cfg_ch_en (1 bit since 11-25), adc_cfg_sar_div | regfile | sar_if `ch_en0`, `sar_div` |
 | sar_clk, sar_start, sar_ch | sar_if | core_top ports (SAR macro) |
 | sar_done, sar_data | core_top ports | sar_if `sar_done_raw`, `sar_data_raw` |
 | sar_code | sar_if (CODE_XOR = 0x7F at the instance) | regfile `sar_v_code` |
@@ -102,7 +102,7 @@ UVP is armed while `enabled` = 1 (was cv_cc.ss_done). UVP_LIM resets to 0, which
 | uio[7] | enabled (CTRL.enable as applied) |
 
 - Clock/reset: in reset, uo_out = 0x60 (cs_n = 1, sclk = 1; Q1..Q4 = 0; fault_n = 0 per gate_safety), uio_out = 0x02 when sar_done = 0 (uio[1] = sar_clk = 1), uio_oe = 0xFF, sar_clk = 1, sar_start = 0, sar_ch = 0. In the first clk after reset with idle inputs (ui = 0x52), uo_out = 0xE0.
-- Register fields used: all of regmap.yaml. ADC_CFG.ch_en[1] is a no-op.
+- Register fields used: all of regmap.yaml.
 
 ## Requirements
 | ID | Requirement | Limit |
@@ -116,7 +116,7 @@ UVP is armed while `enabled` = 1 (was cv_cc.ss_done). UVP_LIM resets to 0, which
 | REQ-core_top-08 | Duty path end to end: after the unlock sequence, with CTRL.enable = 1, uo[1..4] follow the dpwm leg rule for DUTY_BUCK/DUTY_BOOST/DEADTIME/PWM_PERIOD. A write to any of them takes effect at the first period start after the SPI write completes, never inside a period. Without the unlock, uo[1..4] stay 0. | +-0 clk; 0 partial periods |
 | REQ-core_top-11 | Digital OCP on EXT_I. With the duty path running (REQ-08) and the ext ADC model reporting a current above OCP_LIM: STATUS.fault_ocp = 1, fault_n = 0 and Q1..Q4 = 0 within 3 periods of the 2nd consecutive over-limit pair, and CTRL.enable reads 0. Same for OVP on EXT_V above OVP_LIM. | <= 3 periods; 0 violations |
 | REQ-core_top-12 | Removed registers. Writes of random values to 0x01, 0x0C, 0x10 to 0x18, 0x1D, 0x1E, 0x20, 0x23 and 0x28 to 0x2B, and to 0x30, and to CTRL bits 1 to 4 and 6 to 15, ADC_CFG bit 15 and bits 3:0 of WDOG_MAX, OVP_LIM, UVP_LIM and OCP_LIM, read back 0 at those addresses / bits and change no output pin. Tested as a pin-for-pin compare against the same run without those writes. | 0 differences |
-| REQ-core_top-13 | SAR pins. With ADC_CFG.ch_en[0] = 1, `sar_start` = 1; `sar_clk` goes low once per PWM period, 1 clk after the sample strobe at ADC_CFG.sample_point, for 16 + 2*ADC_CFG.sar_div clk (tested at sar_div 0 and 15); `sar_ch` = 0. With ch_en[0] = 0, `sar_start` = 0 and `sar_clk` stays 1. | +-0 clk; 0 violations |
+| REQ-core_top-13 | SAR pins. With ADC_CFG.ch_en = 1, `sar_start` = 1; `sar_clk` goes low once per PWM period, 1 clk after the sample strobe at ADC_CFG.sample_point, for 16 + 2*ADC_CFG.sar_div clk (tested at sar_div 0 and 15); `sar_ch` = 0. With ch_en = 0, `sar_start` = 0 and `sar_clk` stays 1. | +-0 clk; 0 violations |
 | REQ-core_top-14 | UVP arming. With CTRL.enable = 0, EXT_V below UVP_LIM sets no fault_uvp. With CTRL.enable = 1, it sets fault_uvp after 2 consecutive pairs (REQ-protect-03). At UVP_LIM = 0 (reset) it never sets. | 0 violations |
 | REQ-core_top-16 | 8-bit thresholds (D-20261125-area-cuts-round3). OVP trips above OVP_LIM[11:4]*16 + 15 and OCP above OCP_LIM[11:4]*16 + 15 (EXT codes); UVP trips below UVP_LIM[11:4]*16; the watchdog trips when Q1 or Q3 has been high for more than WDOG_MAX[11:4]*16 + 15 clk. At reset (0xFF0, 0x000, 0xFF0, 0xFF0) nothing trips and the watchdog limit is 4095 clk. Tested at each limit +-1 code / clk. | +-0 code; +-0 clk |
 | REQ-core_top-15 | Firmware-in-the-loop CV (HIL): the HIL plant, sar_model and ext ADC model, with a host loop that reads EXT_V (or SAR_V) once per K PWM periods over SPI and writes DUTY_BUCK / DUTY_BOOST using hil/model's controller. At the three OP points (buck 20->12 V, bb 12->12 V, boost 5->15 V) the mean Vout over 16 periods is within the limit of VSET after settling. | limits from a model run at the firmware loop rate (open question Q8) |

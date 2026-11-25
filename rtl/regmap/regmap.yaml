@@ -96,7 +96,7 @@ registers:
     desc: Max-on-time watchdog limit per gate
     locked: true
     fields:
-      - {name: max_on, lsb: 4, width: 8, access: rw, reset: 0xFF, desc: "Max gate high time = WDOG_MAX[11:4]*16 + 15 clk; write the 12-bit clk count, bits 3:0 read 0 (D-20261125-area-cuts-round3)"}
+      - {name: max_on, lsb: 4, width: 8, access: rw, reset: 0x10, desc: "Max gate high time = WDOG_MAX[11:4]*16 + 15 clk; write the 12-bit clk count, bits 3:0 read 0 (D-20261125-area-cuts-round3). Reset 0x10 = 271 clk = 5.4 us, just over one 250-clk period (D-20261125-wdog-reset)"}
 
   - name: OVP_LIM
     addr: 0x19

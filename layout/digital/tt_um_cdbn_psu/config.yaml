@@ -11,10 +11,10 @@ CLOCK_PERIOD: 20
 FP_SIZING: absolute
 DIE_AREA: [0, 0, 334.88, 225.76]
 FP_DEF_TEMPLATE: dir::../../tt_template/tt_analog_2x2.def
-PL_TARGET_DENSITY_PCT: 45
+PL_TARGET_DENSITY_PCT: 60   # round 3 placed at 62.8 % in the 142 x 220 um region (11-25)
 TOP_MARGIN_MULT: 1          # [TT] stripes must reach within 10 um of top and bottom
-BOTTOM_MARGIN_MULT: 1       # [TT]
-LEFT_MARGIN_MULT: 6         # [TT]
+BOTTOM_MARGIN_MULT: 1       # [TT] (0 puts the bottom met1 rail half outside the die)
+LEFT_MARGIN_MULT: 0         # was [TT] 6: the core must start at u_sar x 0 (DPL-0011 padding check)
 RIGHT_MARGIN_MULT: 6        # [TT]
 FP_IO_HLENGTH: 2            # [TT]
 FP_IO_VLENGTH: 2            # [TT]
@@ -32,3 +32,37 @@ DESIGN_REPAIR_BUFFER_OUTPUT_PORTS: true    # TT sets false; we gate on slew, and
 GRT_ALLOW_CONGESTION: true  # [TT]
 MAGIC_DEF_LABELS: false     # [TT] labels can break LVS
 MAGIC_WRITE_LEF_PINONLY: true   # [TT] LEF pins without connected nets (precheck pin check)
+
+# --- Calvin's SAR block as a hard macro (2026-11-25, calvin/sar-front-end 3b3e9d4) ---------
+# 190 x 211 um at the tile's left edge, one row (2.72 um) above the bottom edge. Its GDS goes into the final GDS as-is (no
+# Magic re-write: Calvin's urpm 1.27 um note). Its 2 um top halo is inside the outline, so the
+# macro halos below only keep std-cell rows 1 um clear of the outline.
+MACROS:
+  sar_adc_wrap:
+    gds: [dir::../../gds/sar_adc_wrap.gds]
+    lef: [dir::../../lef/sar_adc_wrap.lef]
+    vh: [dir::sar_adc_wrap_bb.v]
+    instances:
+      u_sar:
+        location: [0, 2.72]   # one row up: the placer needs the fixed macro inside the core (DPL-0011)
+        orientation: N
+FP_MACRO_HORIZONTAL_HALO: 1
+# The global cell padding also applied to u_sar itself, pushing it past the die edge at x 0
+# (DPL-0011 padding check). Exempt the macro; the rest is the sky130_fd_sc_hd PDK default.
+CELL_PAD_EXCLUDE: ["sky130_fd_sc_hd__tap*", "sky130_fd_sc_hd__decap*", "sky130_fd_sc_hd__fill*", "sar_adc_wrap"]
+FP_MACRO_VERTICAL_HALO: 1
+PDN_MACRO_CONNECTIONS: ["u_sar VDPWR VGND VPWR VGND"]
+PDN_CFG: dir::pdn_cfg.tcl   # one stripe pair on the SAR's power strips, the rest over the digital region
+# Keep digital met4 off the analog block, except at the two ua hookups: ua[1] (x 132.5-133.4)
+# and ua[0] (x 151.8-152.7) on the bottom edge reach in_iout / in_vout (met3, y 2.72-4.72)
+# with a short met4 wire. The PDN stripe pair at x 154-163 is drawn by pdngen.
+ROUTING_OBSTRUCTIONS:
+  - [met4, 0, 6.72, 190, 213.72]
+  - [met4, 0, 0, 131, 6.72]
+  - [met4, 135, 0, 150.5, 6.72]
+  - [met4, 154, 0, 190, 6.72]
+# ua[0] and ua[1] wire straight to the SAR's analog pins: no buffers, no resizing.
+RSZ_DONT_TOUCH_RX: "^ua"
+# Long-wire buffering: cut the ss-corner slew violations 327 -> 112 in the 11-25 experiment.
+DESIGN_REPAIR_MAX_WIRE_LENGTH: 100
+GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH: 100

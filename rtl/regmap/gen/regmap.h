@@ -92,7 +92,7 @@
 
 /* 0x0D WDOG_MAX: Max-on-time watchdog limit per gate */
 #define REG_WDOG_MAX_ADDR 0x0Du
-#define REG_WDOG_MAX_RESET 0x0FF0u
+#define REG_WDOG_MAX_RESET 0x0100u
 #define REG_WDOG_MAX_MAX_ON_LSB 4u
 #define REG_WDOG_MAX_MAX_ON_WIDTH 8u
 #define REG_WDOG_MAX_MAX_ON_MASK 0x0FF0u

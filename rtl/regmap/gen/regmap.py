@@ -89,11 +89,11 @@ REGS = {
     },
     'WDOG_MAX': {
         'addr': 0x0D,
-        'reset': 0x0FF0,
+        'reset': 0x0100,
         'shadow': False,
         'locked': True,
         'fields': {
-            'max_on': {'lsb': 4, 'width': 8, 'access': 'rw', 'reset': 0xFF},
+            'max_on': {'lsb': 4, 'width': 8, 'access': 'rw', 'reset': 0x10},
         },
     },
     'OVP_LIM': {

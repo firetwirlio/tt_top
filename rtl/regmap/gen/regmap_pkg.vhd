@@ -108,7 +108,7 @@ package regmap_pkg is
 
   -- 0x0D WDOG_MAX: Max-on-time watchdog limit per gate
   constant ADDR_WDOG_MAX : std_logic_vector(6 downto 0) := "0001101";
-  constant WDOG_MAX_RESET    : std_logic_vector(15 downto 0) := "0000111111110000";
+  constant WDOG_MAX_RESET    : std_logic_vector(15 downto 0) := "0000000100000000";
   constant WDOG_MAX_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111110000";
   constant WDOG_MAX_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant WDOG_MAX_SHADOW   : boolean := false;

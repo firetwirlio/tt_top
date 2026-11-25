@@ -43,8 +43,8 @@ flip-flop count suggests.
 - Harden the real top cell, with the SAR macro placed and the x < 190 blockage (Q12). The
   experiment used a bare 142 x 220 um die with automatic pin placement.
 - In the real top cell, the TT pins sit on the top edge above the SAR, so their routes cross
-  the free strip above y 208.7. Calvin's trim (R1 d) would add margin there, but the core no
-  longer depends on it.
+  the free strip above y 211 (Calvin's final 190 x 211 um block). That strip is now also
+  open for cells.
 
 ## Boost clamp in firmware: the risk in detail (Q9, decided: firmware)
 
@@ -87,7 +87,9 @@ first. Three guards cover this case:
 4. **Recommended, no area cost: change the WDOG_MAX reset from 0xFF (4095 clk) to 0x10
    (271 clk).** Then a firmware that forgets item 2 is still protected. The catch is that
    firmware must raise WDOG_MAX before it sets a PWM period above about 270 clk. This is a
-   safety default, so it needs your yes (Q13).
+   safety default, so it needs your yes (Q13). **Done 2026-11-25 (D-20261125-wdog-reset).**
+   The full explanation for a junior engineer is in
+   [boost-clamp-risk-explained.md](boost-clamp-risk-explained.md).
 
 ## HIL firmware loop rate and tolerance (Q8): the options
 
@@ -478,7 +480,7 @@ does not yet reserve the SAR column.
 | R3 | Loop bandwidth now set by the MCU | Slower transient response than the planned silicon loop | Model the PI at 10 to 50 kHz before setting REQ-core_top-15 limits (Q8) |
 | R4 | OVP/UVP/OCP need the external ADC | No digital protection if the board ADC fails | Pin OCP and hw_kill_n remain; consider a firmware check that EXT_V updates |
 | R5 | New regfile and core_top benches pass only locally | Unverified on the gate until make full runs | make full on the build server (PR gate) |
-| R6 | SAR macro still contains the tt06 capture latch (x 146 to 171, y 83 to 199) that D-20261109 assumed was removed | No effect on digital width; about 2.9k um2 of unused analog | Calvin's call; only matters if the macro outline is trimmed |
+| R6 | (Corrected by Calvin, 2026-11-25.) The tt06 clock block at x 146 to 171 is needed: it makes the ADC's sampling clocks from sar_clk / sar_start, as agreed on 11-15. It is not an unused latch | None | Closed |
 | R7 | Final streamout re-derives the SAR's urpm marker at 0.75 um | TT FEOL fail | Copy the macro GDS as-is, run KLayout FEOL on the top GDS (Calvin's note) |
 
 **Round 3 options for R1** (estimates):
@@ -488,7 +490,7 @@ does not yet reserve the SAR column.
 | a | Drop dither and its 8 register bits | about -0.9k um2 of cells |
 | b | Drop dbg_mux and the debug groups, uio[7:1] tied 0 (a pin function change) | about -0.7k um2 |
 | c | Contract-preserving rework of spi_slave and the regfile read mux | about -1 to -1.5k um2 |
-| d | Calvin trims the macro to its drawn content (about 184 x 204 um); digital gains an L-shaped strip of about 5k um2 of floor | about +3k um2 of cells |
+| d | (Corrected by Calvin, 2026-11-25.) 184 x 204 um is not reachable: the reference cap runs out to x 188.8. Calvin took the top strip instead: the macro is now 190 x 211 um, and x 0 to 190, y 211 to 225.76 (about 2.8k um2) is digital | done; about +1.5k um2 of cells |
 | e | Rotate the SAR (option D) | about +10k um2 of floor; a large layout redo |
 
 Recommended: (a) + (c) + (d), then re-harden with the SAR macro placed.
@@ -497,7 +499,7 @@ Recommended: (a) + (c) + (d), then re-harden with the SAR macro placed.
 
 - Q8. Loop rate and tolerance: options and proposed limits in "HIL firmware loop rate" above; confirm K = 10 nominal, K = 20 corner and the limits.
 - Q9. Decided 11-25: firmware clamp. Risk and required firmware/board guards in "Boost clamp in firmware" above.
-- Q13 (new). Change the WDOG_MAX reset from 0xFF (4095 clk) to 0x10 (271 clk) so a forgetful firmware is still protected?
+- Q13. Decided 11-25: WDOG_MAX resets to 0x100 (271 clk), D-20261125-wdog-reset.
 - Q10. Decided 11-25: yes ("all contracts approved"); dbg_mux joins them after round 3.
 - Q11. Decided 11-25: approved. gate_safety, protect, sar_if and spi_master move to docs/contracts as they were. core_top and regfile changed again in round 3 (rev 11-25 deltas listed in each draft); they need a one-line OK before they move.
 - Q12. Next harden: add the SAR macro (GDS + LEF from calvin/sar-front-end) and the x < 190 blockage to layout/digital/tt_um_cdbn_psu/config.yaml now?

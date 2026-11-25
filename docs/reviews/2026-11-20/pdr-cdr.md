@@ -36,9 +36,10 @@ flip-flop count suggests.
 | Detailed route | 3,972 violations after 14 iterations | **0 after 6 iterations** |
 | Magic / KLayout DRC, LVS, antenna | not reached | **0 / 0 / 0 / 0** |
 | Setup / hold (all corners) | not reached | **met** (setup WS 1.02 ns, hold WS 0.11 ns) |
-| Max slew | not reached | 327 violations, ss corner only; rerun with repair margin in progress |
+| Max slew (limit 0.75 ns) | not reached | 327 violations, ss corner only. With `DESIGN_REPAIR_MAX_WIRE_LENGTH: 100` (and the GRT one): **112**, max_ss only, everything else still clean (63.7 %, setup WS 1.41 ns) |
 
 **Still to do before tapeout**
+- Close the slow-corner slew in the real top-cell harden. Long-wire buffering at 100 um took it from 327 to 112; the rest are weak gates on long nets. Next knobs: wire length 50 to 60 um, or `PL_RESIZER_MAX_SLEW_MARGIN`. `DESIGN_REPAIR_MAX_SLEW_PCT` 30 or 40 crashed OpenROAD in RepairDesignPostGPL twice, at the same iteration.
 - Harden the real top cell, with the SAR macro placed and the x < 190 blockage (Q12). The
   experiment used a bare 142 x 220 um die with automatic pin placement.
 - In the real top cell, the TT pins sit on the top edge above the SAR, so their routes cross

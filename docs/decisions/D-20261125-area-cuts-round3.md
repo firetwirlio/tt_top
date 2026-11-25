@@ -40,7 +40,10 @@ keeps its value between writes (163 mux2 cells, 1.8k um2, in the round-2 netlist
 ## Result
 core_top 20.0k -> **16.9k um2**, 431 -> **364 FFs** (GHDL + Yosys 0.70, sky130_fd_sc_hd tt,
 pre-placement). regfile 6.1k -> 5.1k, spi_slave 2.9k -> 1.7k, dbg_mux 0.45k -> 0.
-The harden experiment on this netlist is recorded in docs/reviews/2026-11-20/pdr-cdr.md.
+Harden experiment (142 x 220 um die, repo config): 18.1k um2 placed at 62.8 %, global route 43 %
+with 0 overflow, detailed route 0 violations after 6 iterations, Magic/KLayout DRC, LVS and antenna 0,
+setup and hold met at every corner. It fits. Open: 327 max-slew violations at the ss corner
+(112 with DESIGN_REPAIR_MAX_WIRE_LENGTH 100), to close in the real top-cell harden.
 
 ## Alternatives not taken (still available)
 - Combinational regfile read (drop the 16-bit rd_data register, about -0.6k): needs spi_slave

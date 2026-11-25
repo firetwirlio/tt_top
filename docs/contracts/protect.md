@@ -1,6 +1,6 @@
 # Contract: protect
 
-Status: **draft** (agent, Opus 5.5, 2026-10-28). Needs Blake's approval.
+Status: **approved** (Blake, 2026-11-25). History: agent, Opus 5.5, 2026-10-28.
 Machine-readable copy: `protect.yaml`.
 Sources: docs/plan/plan-revA.md (OCP/OVP/UVP fault latch, max-on-time watchdog); regmap OVP_LIM, UVP_LIM, OCP_LIM, STATUS. Watchdog and pin-level OCP live in gate_safety; this block covers the digital limits on ADC codes.
 

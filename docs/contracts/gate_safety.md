@@ -1,6 +1,6 @@
 # Contract: gate_safety
 
-Status: **draft** (agent, Opus 5.5, 2026-10-28). Needs Blake's approval; safety logic is on the "straight to a human" list.
+Status: **approved** (Blake, 2026-11-25). History: agent, Opus 5.5, 2026-10-28.
 Machine-readable copy: `gate_safety.yaml`.
 Sources: docs/architecture.md "Gate safety rules", "Pin map"; docs/plan/plan-revA.md "Scope" (gate safety path); root CLAUDE.md "Gate safety".
 

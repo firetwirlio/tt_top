@@ -33,7 +33,7 @@ entity gate_safety is
     pwm_q         : in  std_logic_vector(3 downto 0);
     enable        : in  std_logic;
     fault_in      : in  std_logic;
-    wdog_max      : in  std_logic_vector(WDOG_MAX_MAX_ON_W - 1 downto 0);
+    wdog_max      : in  std_logic_vector(11 downto 0);     -- contract width (core_top pads WDOG_MAX[11:4])
     clear_kill    : in  std_logic;
     clear_ocp     : in  std_logic;
     clear_wdog    : in  std_logic;
@@ -52,7 +52,7 @@ architecture rtl of gate_safety is
   signal gate_allow              : std_logic;
   signal il                      : std_logic_vector(3 downto 0);
   signal q_i                     : std_logic_vector(3 downto 0);
-  signal cnt1, cnt3              : unsigned(WDOG_MAX_MAX_ON_W - 1 downto 0);
+  signal cnt1, cnt3              : unsigned(11 downto 0);
   signal trip                    : std_logic;
 begin
   u_sync_kill : entity work.sync2

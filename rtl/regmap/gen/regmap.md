@@ -22,13 +22,13 @@
 |  |  |  | [13:4] | integer | RW | 0x0 | Integer duty in clk counts |
 | 0x0B | DEADTIME | shadow, locked | [4:0] | rise | RW | 0x5 | Rising-edge dead time in clk (20 ns steps) (TBD: Reset 5 (100 ns) proposed) |
 |  |  |  | [9:5] | fall | RW | 0x5 | Falling-edge dead time in clk (20 ns steps) (TBD: Reset 5 (100 ns) proposed) |
-| 0x0D | WDOG_MAX | locked | [11:0] | max_on | RW | 0xFFF | Max gate high time in clk counts (TBD: Width 12 proposed (> one 10-bit period)) |
-| 0x19 | OVP_LIM |  | [11:0] | code | RW | 0xFFF | Vout limit as a 12-bit ADC code |
-| 0x1A | UVP_LIM |  | [11:0] | code | RW | 0x0 | Vout floor as a 12-bit ADC code |
-| 0x1B | OCP_LIM |  | [11:0] | code | RW | 0xFFF | Iout limit as a 12-bit ADC code |
+| 0x0D | WDOG_MAX | locked | [11:4] | max_on | RW | 0xFF | Max gate high time = WDOG_MAX[11:4]*16 + 15 clk; write the 12-bit clk count, bits 3:0 read 0 (D-20261125-area-cuts-round3) |
+| 0x19 | OVP_LIM |  | [11:4] | code | RW | 0xFF | Vout limit, bits 11:4 of the 12-bit EXT_V code; trips above code[11:4]*16 + 15 (bits 3:0 read 0) |
+| 0x1A | UVP_LIM |  | [11:4] | code | RW | 0x0 | Vout floor, bits 11:4 of the 12-bit EXT_V code; trips below code[11:4]*16 (bits 3:0 read 0) |
+| 0x1B | OCP_LIM |  | [11:4] | code | RW | 0xFF | Iout limit, bits 11:4 of the 12-bit EXT_I code; trips above code[11:4]*16 + 15 (bits 3:0 read 0) |
 | 0x1C | ADC_CFG |  | [9:0] | sample_point | RW | 0x7D | SAR start strobe position in the PWM period (clk counts) (TBD: Reset mid-period proposed) |
 |  |  |  | [13:10] | sar_div | RW | 0x0 | sar_clk low (convert) time = 16 + 2*sar_div clk (D-20261118-sar-handshake) |
-|  |  |  | [15:14] | ch_en | RW | 0x3 | Bit 0 enables SAR Vout conversions; bit 1 is unused (Vout-only SAR) |
+|  |  |  | [14] | ch_en | RW | 0x1 | Enables SAR Vout conversions (bit 15 removed 11-25: Vout-only SAR) |
 | 0x1F | SAR_V |  | [7:0] | code | RO | 0x0 | SAR code (TBD: 8 bits for tt06-sar; 12 if the JKU SAR is picked) |
 | 0x21 | EXT_V |  | [11:0] | code | RO | 0x0 | External ADC code |
 | 0x22 | EXT_I |  | [11:0] | code | RO | 0x0 | External ADC code |
@@ -36,4 +36,3 @@
 |  |  |  | [1] | ocp_n | RO | 0x0 | ui[4] |
 |  |  |  | [2] | hw_kill_n | RO | 0x0 | ui[6] |
 |  |  |  | [3] | test_mode | RO | 0x0 | ui[7] |
-| 0x30 | DBG_MUX |  | [3:0] | sel | RW | 0x0 | Debug select (TBD: Width proposed) |

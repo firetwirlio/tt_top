@@ -1,6 +1,6 @@
 # Contract: core_top (and the tt_um_cdbn_psu wrapper)
 
-Status: **draft** (agent, Opus 5.5, 2026-11-17; revised 2026-11-18 for D-20261118-area-cuts and D-20261118-sar-handshake; revised 2026-11-20 for D-20261120-area-cuts-round2, firmware loop). Needs Blake's approval. It touches the pinout and gate pins, which are on the "ask a human" list. Nothing here changes the TT pin map: it restates architecture.md. The SAR macro pins (`sar_clk`, `sar_start`) follow the accepted D-20261118-sar-handshake.
+Status: **draft** (agent, Opus 5.5, 2026-11-17; revised 2026-11-18 for D-20261118-area-cuts and D-20261118-sar-handshake; revised 2026-11-20 for D-20261120-area-cuts-round2, firmware loop; rev 11-20 approved by Blake 2026-11-25; revised 2026-11-25 for D-20261125-area-cuts-round3: 8-bit limit and watchdog fields, fixed debug pins, REQ-16). The 11-25 changes need Blake's OK. It touches the pinout and gate pins, which are on the "ask a human" list. Nothing here changes the TT pin map: it restates architecture.md. The SAR macro pins (`sar_clk`, `sar_start`) follow the accepted D-20261118-sar-handshake.
 Machine-readable copy: `core_top.yaml`.
 Sources: docs/architecture.md "Block diagram", "Pin map", "SAR interface"; D-20261028-tt-top-integration; D-20261118-area-cuts; D-20261118-sar-handshake; D-20261120-area-cuts-round2; every block contract and draft in docs/contracts/ and docs/ai/contract-drafts/.
 
@@ -45,7 +45,7 @@ Sources: docs/architecture.md "Block diagram", "Pin map", "SAR interface"; D-202
 | uo[6] | ext_adc_cs_n | spi_master.cs_n |
 | uo[7] | fault_n | gate_safety.fault_n |
 | uio[0] | ext_adc_mosi | spi_master.mosi |
-| uio[7:1] | debug | dbg_mux.dbg[6:0] |
+| uio[7:1] | debug | fixed debug bits (Debug pins below) |
 
 Every output bit is driven. uio_in is left unconnected inside (TT allows unused inputs).
 
@@ -67,15 +67,14 @@ Regfile ports use the pinned `<reg>_<field>` names (regfile.md "Port naming"), l
 | sar_done, sar_data | core_top ports | sar_if `sar_done_raw`, `sar_data_raw` |
 | sar_code | sar_if (CODE_XOR = 0x7F at the instance) | regfile `sar_v_code` |
 | ext_v, ext_i, ext_valid | spi_master | protect `adc_v`, `adc_i`, `adc_valid`; regfile `ext_v_code`, `ext_i_code` |
-| ovp_lim_code, uvp_lim_code, ocp_lim_code | regfile | protect `ovp_lim`, `uvp_lim`, `ocp_lim` |
+| ovp_lim_code, uvp_lim_code, ocp_lim_code (8 bits = code[11:4]) | regfile | protect `ovp_lim` = ovp & 1111, `uvp_lim` = uvp & 0000, `ocp_lim` = ocp & 1111 (12 bits) |
 | enabled | regfile | gate_safety `enable`; protect `uvp_arm` |
-| wdog_max_max_on | regfile | gate_safety `wdog_max` |
+| wdog_max_max_on (8 bits = max_on[11:4]) | regfile | gate_safety `wdog_max` = max_on & 1111 (12 bits) |
 | pwm_q | dpwm | gate_safety |
 | fault_out | protect | gate_safety `fault_in` |
-| dbg_mux_sel | regfile | dbg_mux `sel` |
 | raw_in_ext_cmp, raw_in_ocp_n, raw_in_hw_kill_n, raw_in_test_mode | 2-FF synchronized ui[5], ui[4], ui[6], ui[7] | regfile |
 
-`period_end` from dpwm goes only to debug group 1 (the regfile no longer takes it).
+`period_end` from dpwm goes only to the debug pins (the regfile no longer takes it).
 
 ### STATUS (regfile `status_flags`, `clear_strobes`)
 | Bit | status_flags | clear_strobes drives |
@@ -91,35 +90,35 @@ STATUS has no RO bits. A W1C clears a flag only once its cause is gone (REQ-gate
 
 UVP is armed while `enabled` = 1 (was cv_cc.ss_done). UVP_LIM resets to 0, which never trips (REQ-protect-07); firmware raises it after its own soft start.
 
-### Debug groups (dbg_mux; bit 0 = uio[1])
-| sel | Bits 0..6 |
+### Debug pins (fixed since 11-25; dbg_mux and DBG_MUX removed)
+| Pin | Signal |
 |---|---|
-| 0 | all 0 (reset) |
-| 1 | Q1, Q2, Q3, Q4 (gate_safety.q), period_end, sample_strobe, fault_n |
-| 2 | sar_clk, sar_valid, ext cs_n, ext_valid, ext sclk, enabled, sar_start |
-| 3 | ocp_n (sync), hw_kill_n (sync), enabled, dither_en, fault_out, 0, 0 |
-| 4 | fault_ocp, fault_ovp, fault_uvp, fault_wdog, fault_kill, test_mode (sync), ext_cmp (sync) |
-| 5 | sar_code[7:1] |
-| 6 | ext_v[11:5] |
-| 7 | ext_i[11:5] |
+| uio[1] | sar_clk (sar_if) |
+| uio[2] | sar_done, raw from the SAR macro (observation only, no logic) |
+| uio[3] | sar_valid (sar_if) |
+| uio[4] | sample_strobe (dpwm) |
+| uio[5] | period_end (dpwm) |
+| uio[6] | ext_valid (spi_master) |
+| uio[7] | enabled (CTRL.enable as applied) |
 
-- Clock/reset: in reset, uo_out = 0x60 (cs_n = 1, sclk = 1; Q1..Q4 = 0; fault_n = 0 per gate_safety), uio_out = 0x00, uio_oe = 0xFF, sar_clk = 1, sar_start = 0, sar_ch = 0. In the first clk after reset with idle inputs (ui = 0x52), uo_out = 0xE0.
+- Clock/reset: in reset, uo_out = 0x60 (cs_n = 1, sclk = 1; Q1..Q4 = 0; fault_n = 0 per gate_safety), uio_out = 0x02 when sar_done = 0 (uio[1] = sar_clk = 1), uio_oe = 0xFF, sar_clk = 1, sar_start = 0, sar_ch = 0. In the first clk after reset with idle inputs (ui = 0x52), uo_out = 0xE0.
 - Register fields used: all of regmap.yaml. ADC_CFG.ch_en[1] is a no-op.
 
 ## Requirements
 | ID | Requirement | Limit |
 |---|---|---|
-| REQ-core_top-01 | Every pin in the pin map reaches or comes from the listed block. Tested one function per pin through the TT ports: an SPI register read/write; the ext ADC frame with a model; ocp_n, hw_kill_n, ext_cmp and test_mode visible in RAW_IN within 3 clk; the gates; fault_n; and each debug group. | 0 errors |
+| REQ-core_top-01 | Every pin in the pin map reaches or comes from the listed block. Tested one function per pin through the TT ports: an SPI register read/write; the ext ADC frame with a model; ocp_n, hw_kill_n, ext_cmp and test_mode visible in RAW_IN within 3 clk; the gates; fault_n; and each debug pin. | 0 errors |
 | REQ-core_top-02 | `uio_oe` = 0xFF at all times, including during reset and with `ena` = 0. | 0 violations |
-| REQ-core_top-03 | During reset, uo_out = 0x60 and uio_out = 0x00. With idle inputs, uo_out = 0xE0 in the first clk after reset. | 0 violations |
+| REQ-core_top-03 | During reset, uo_out = 0x60 and uio_out = 0x02 (sar_clk idles high on uio[1]; sar_done = 0). With idle inputs, uo_out = 0xE0 in the first clk after reset. | 0 violations |
 | REQ-core_top-04 | At the TT ports, uo[4:1] = 0 combinationally (no clock edges needed) whenever `ena` = 0, `rst_n` = 0, ui[6] = 0 or ui[4] = 0, for any internal state. uo[1]&uo[2] and uo[4]&uo[3] are never both 1. | 0 cycles; 0 violations |
 | REQ-core_top-05 | A fault from either source sets its STATUS bit, drives fault_n low, holds Q1..Q4 low and clears CTRL.enable. Pin OCP and digital OCP both show in STATUS.fault_ocp, and one W1C write of bit 0 clears both once their causes are gone; while either cause persists, STATUS.fault_ocp still reads 1 after the write. | 0 violations |
 | REQ-core_top-06 | Read-only views: SAR_V = latest sar_code (raw SAR data XOR 0x7F), EXT_V/EXT_I = latest ext codes, STATUS bits 15..5 = 0. | 0 errors |
 | REQ-core_top-08 | Duty path end to end: after the unlock sequence, with CTRL.enable = 1, uo[1..4] follow the dpwm leg rule for DUTY_BUCK/DUTY_BOOST/DEADTIME/PWM_PERIOD. A write to any of them takes effect at the first period start after the SPI write completes, never inside a period. Without the unlock, uo[1..4] stay 0. | +-0 clk; 0 partial periods |
 | REQ-core_top-11 | Digital OCP on EXT_I. With the duty path running (REQ-08) and the ext ADC model reporting a current above OCP_LIM: STATUS.fault_ocp = 1, fault_n = 0 and Q1..Q4 = 0 within 3 periods of the 2nd consecutive over-limit pair, and CTRL.enable reads 0. Same for OVP on EXT_V above OVP_LIM. | <= 3 periods; 0 violations |
-| REQ-core_top-12 | Removed registers. Writes of random values to 0x01, 0x0C, 0x10 to 0x18, 0x1D, 0x1E, 0x20, 0x23 and 0x28 to 0x2B, and to CTRL bits 1 to 4 and 6 to 15, read back 0 at those addresses / bits and change no output pin. Tested as a pin-for-pin compare against the same run without those writes. | 0 differences |
+| REQ-core_top-12 | Removed registers. Writes of random values to 0x01, 0x0C, 0x10 to 0x18, 0x1D, 0x1E, 0x20, 0x23 and 0x28 to 0x2B, and to 0x30, and to CTRL bits 1 to 4 and 6 to 15, ADC_CFG bit 15 and bits 3:0 of WDOG_MAX, OVP_LIM, UVP_LIM and OCP_LIM, read back 0 at those addresses / bits and change no output pin. Tested as a pin-for-pin compare against the same run without those writes. | 0 differences |
 | REQ-core_top-13 | SAR pins. With ADC_CFG.ch_en[0] = 1, `sar_start` = 1; `sar_clk` goes low once per PWM period, 1 clk after the sample strobe at ADC_CFG.sample_point, for 16 + 2*ADC_CFG.sar_div clk (tested at sar_div 0 and 15); `sar_ch` = 0. With ch_en[0] = 0, `sar_start` = 0 and `sar_clk` stays 1. | +-0 clk; 0 violations |
 | REQ-core_top-14 | UVP arming. With CTRL.enable = 0, EXT_V below UVP_LIM sets no fault_uvp. With CTRL.enable = 1, it sets fault_uvp after 2 consecutive pairs (REQ-protect-03). At UVP_LIM = 0 (reset) it never sets. | 0 violations |
+| REQ-core_top-16 | 8-bit thresholds (D-20261125-area-cuts-round3). OVP trips above OVP_LIM[11:4]*16 + 15 and OCP above OCP_LIM[11:4]*16 + 15 (EXT codes); UVP trips below UVP_LIM[11:4]*16; the watchdog trips when Q1 or Q3 has been high for more than WDOG_MAX[11:4]*16 + 15 clk. At reset (0xFF0, 0x000, 0xFF0, 0xFF0) nothing trips and the watchdog limit is 4095 clk. Tested at each limit +-1 code / clk. | +-0 code; +-0 clk |
 | REQ-core_top-15 | Firmware-in-the-loop CV (HIL): the HIL plant, sar_model and ext ADC model, with a host loop that reads EXT_V (or SAR_V) once per K PWM periods over SPI and writes DUTY_BUCK / DUTY_BOOST using hil/model's controller. At the three OP points (buck 20->12 V, bb 12->12 V, boost 5->15 V) the mean Vout over 16 periods is within the limit of VSET after settling. | limits from a model run at the firmware loop rate (open question Q8) |
 
 Removed: REQ-core_top-07 (11-18, PUF), REQ-core_top-09 (11-20, silicon closed-loop CV; replaced by REQ-15), REQ-core_top-10 (11-18, closed-loop CC). The other IDs keep their numbers.

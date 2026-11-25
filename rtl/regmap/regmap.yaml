@@ -24,6 +24,9 @@ unlock_key_tbd: "Key value proposed at bootstrap; confirm at the 10-29 freeze"
 # GAIN_BOOST, INT_LIMIT, SS_RATE, ADC_V, ADC_I, DUTY_ACT, CTRL.mode_force/loop_en/adc_sel and
 # STATUS.mode_cur/ss_done/adc_valid removed. Firmware closes CV and CC: it reads SAR_V / EXT_V /
 # EXT_I and writes DUTY_BUCK / DUTY_BOOST. Kept addresses unchanged; removed addresses read 0.
+# 2026-11-25 (D-20261125-area-cuts-round3): OVP_LIM, UVP_LIM, OCP_LIM and WDOG_MAX keep bits 11:4
+# only (firmware still writes 12-bit values); ADC_CFG.ch_en is 1 bit; DBG_MUX removed (uio[7:1]
+# show fixed SAR/ADC timing signals).
 
 registers:
   - name: ID
@@ -93,25 +96,25 @@ registers:
     desc: Max-on-time watchdog limit per gate
     locked: true
     fields:
-      - {name: max_on, lsb: 0, width: 12, access: rw, reset: 0xFFF, desc: Max gate high time in clk counts, tbd: "Width 12 proposed (> one 10-bit period)"}
+      - {name: max_on, lsb: 4, width: 8, access: rw, reset: 0xFF, desc: "Max gate high time = WDOG_MAX[11:4]*16 + 15 clk; write the 12-bit clk count, bits 3:0 read 0 (D-20261125-area-cuts-round3)"}
 
   - name: OVP_LIM
     addr: 0x19
     desc: Over-voltage limit
     fields:
-      - {name: code, lsb: 0, width: 12, access: rw, reset: 0xFFF, desc: Vout limit as a 12-bit ADC code}
+      - {name: code, lsb: 4, width: 8, access: rw, reset: 0xFF, desc: "Vout limit, bits 11:4 of the 12-bit EXT_V code; trips above code[11:4]*16 + 15 (bits 3:0 read 0)"}
 
   - name: UVP_LIM
     addr: 0x1A
     desc: Under-voltage limit
     fields:
-      - {name: code, lsb: 0, width: 12, access: rw, reset: 0x000, desc: Vout floor as a 12-bit ADC code}
+      - {name: code, lsb: 4, width: 8, access: rw, reset: 0x00, desc: "Vout floor, bits 11:4 of the 12-bit EXT_V code; trips below code[11:4]*16 (bits 3:0 read 0)"}
 
   - name: OCP_LIM
     addr: 0x1B
     desc: Digital over-current limit
     fields:
-      - {name: code, lsb: 0, width: 12, access: rw, reset: 0xFFF, desc: Iout limit as a 12-bit ADC code}
+      - {name: code, lsb: 4, width: 8, access: rw, reset: 0xFF, desc: "Iout limit, bits 11:4 of the 12-bit EXT_I code; trips above code[11:4]*16 + 15 (bits 3:0 read 0)"}
 
   - name: ADC_CFG
     addr: 0x1C
@@ -119,7 +122,7 @@ registers:
     fields:
       - {name: sample_point, lsb: 0, width: 10, access: rw, reset: 125, desc: SAR start strobe position in the PWM period (clk counts), tbd: "Reset mid-period proposed"}
       - {name: sar_div, lsb: 10, width: 4, access: rw, reset: 0, desc: "sar_clk low (convert) time = 16 + 2*sar_div clk (D-20261118-sar-handshake)"}
-      - {name: ch_en, lsb: 14, width: 2, access: rw, reset: 3, desc: "Bit 0 enables SAR Vout conversions; bit 1 is unused (Vout-only SAR)"}
+      - {name: ch_en, lsb: 14, width: 1, access: rw, reset: 1, desc: "Enables SAR Vout conversions (bit 15 removed 11-25: Vout-only SAR)"}
 
   - name: SAR_V
     addr: 0x1F
@@ -147,9 +150,3 @@ registers:
       - {name: ocp_n, lsb: 1, width: 1, access: ro, reset: 0, desc: "ui[4]"}
       - {name: hw_kill_n, lsb: 2, width: 1, access: ro, reset: 0, desc: "ui[6]"}
       - {name: test_mode, lsb: 3, width: 1, access: ro, reset: 0, desc: "ui[7]"}
-
-  - name: DBG_MUX
-    addr: 0x30
-    desc: Debug mux select for uio[7:1]
-    fields:
-      - {name: sel, lsb: 0, width: 4, access: rw, reset: 0, desc: Debug select, tbd: "Width proposed"}

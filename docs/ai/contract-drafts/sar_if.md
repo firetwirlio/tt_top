@@ -50,8 +50,8 @@ REQ-01, 04, 05 and 06 keep their meaning. REQ-02 (conversion start) now means th
 
 ## Out of scope
 - The SAR macro, its mux and reference (Calvin).
-- Channel 1 (Iout) conversion. Iout comes from the external ADC (spi_master, adc_sel).
-- Normalizing the code to 12 bits, and source selection (adc_sel).
+- Channel 1 (Iout) conversion. Iout comes from the external ADC (spi_master).
+- Normalizing the code to 12 bits (adc_sel was removed 11-20; firmware reads SAR_V as 8 bits).
 - SAR offset and gain calibration, the input range and the cold-corner error at 1.5 to 1.65 V (board divider, firmware; issue #18).
 - A median filter (dropped for area, D-20261118-sar-handshake).
 

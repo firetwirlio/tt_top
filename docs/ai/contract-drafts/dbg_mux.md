@@ -1,5 +1,7 @@
 # Contract: dbg_mux
 
+> **Removed from silicon 2026-11-25 (D-20261125-area-cuts-round3).** uio[7:1] show fixed SAR/ADC timing signals instead (core_top.md, Debug pins); DBG_MUX is gone. The RTL is deleted from rtl/src on rtl/resize-2x2 and kept in history (branch rtl/sar-spim-adcsel-dbg).
+
 Status: **draft** (agent, Opus 5.5, 2026-11-17). Needs Blake's approval.
 Machine-readable copy: `dbg_mux.yaml`.
 Sources: docs/architecture.md "Pin map" (uio[1..7] debug mux), regmap DBG_MUX.sel.

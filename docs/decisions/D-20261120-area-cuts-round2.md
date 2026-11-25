@@ -74,12 +74,20 @@ core_top after the cut: **20.0k um2, 431 FFs** (same flow as above), down from 3
 | dbg_mux | 445 |
 
 Dither costs 0.6k um2 (19.4k without it) and was kept for the extra 4 bits of duty resolution.
-The harden experiment in the digital region decides the final fit (PDR/CDR doc and PR).
+Harden experiment (2026-11-20, scratch only): LibreLane 3.1 with this repo's config and the die
+set to the digital region (142 x 220 um, met4 max, no tile pin template). 2,406 cells, 21.3k um2
+placed (incl. 400 tap cells and 226 repair buffers), 73.9 % utilization; global routing used 91 %
+of resources with overflow 1,190, and detailed routing stood at about 8,200 violations after
+45 min and 3,972 after 14 optimization iterations (about 2.5 days, checked 2026-11-23). **It does not fit yet**: a clean route needs about 55 to 60 % here, 4 to 5k um2 less.
+Round 3 (to be decided): drop dither (about -0.9k), contract-preserving spi_slave / regfile
+read-mux rework (about -1 to -1.5k), Calvin trims the macro outline to its drawn content
+(about +3k um2 of cells in an L-shaped strip); then re-harden with the SAR macro placed.
 
 ## Downsides (accepted)
 - The silicon CV loop was the plan's centrepiece (plan-revA scope "CV/CC"): DEV-20261120-firmware-loop.
-- Loop rate is set by the MCU and the SPI. spi_slave samples SCLK with 2-FF syncs at 50 MHz,
-  so SCLK is about 8 MHz max; a 24-bit read plus a duty write is about 6 to 8 us.
+- Loop rate is set by the MCU and the SPI. spi_slave allows SCLK up to clk/4 = 12.5 MHz
+  (spi_slave contract), so a 24-bit frame is 1.92 us and one EXT_V read plus one duty write is
+  about 4 us. EXT_V / SAR_V refresh once per PWM period (5 us at 200 kHz).
 - No silicon boost-duty cap (it was in mode_fsm, about 0.75). Firmware must clamp DUTY_BOOST;
   WDOG_MAX and OVP remain the silicon backstops (open question for the approver).
 - No VSET <= OVP_LIM clamp (D-20261117-vset-clamp): the setpoint lives in firmware. OVP still trips.

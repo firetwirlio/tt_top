@@ -4,7 +4,8 @@
 -- SAR_V / EXT_V / EXT_I over SPI and writes DUTY_BUCK / DUTY_BOOST, which reach dpwm as
 -- d1 / d2 through their shadow registers. cv_cc, mode_fsm and adc_sel are not instantiated.
 -- protect watches the external ADC pair (EXT_V, EXT_I); UVP is armed while enabled.
--- No logic of its own beyond the wiring table: the STATUS flag mapping and the debug groups.
+-- No logic of its own beyond the wiring table: the STATUS flag mapping, the 8-bit limit and
+-- watchdog fields padded to 12 bits, and the fixed debug pins (D-20261125-area-cuts-round3).
 -- Q1..Q4 (uo[4:1]) come only from gate_safety.q, which forces them low combinationally on
 -- ena, rst_n, hw_kill_n, ocp_n or a latched fault.
 library ieee;
@@ -48,12 +49,13 @@ architecture rtl of core_top is
   signal dboost_int         : std_logic_vector(DUTY_BOOST_INTEGER_W - 1 downto 0);
   signal dt_rise            : std_logic_vector(DEADTIME_RISE_W - 1 downto 0);
   signal dt_fall            : std_logic_vector(DEADTIME_FALL_W - 1 downto 0);
-  signal wdog_max           : std_logic_vector(WDOG_MAX_MAX_ON_W - 1 downto 0);
-  signal ovp_lim, uvp_lim, ocp_lim : std_logic_vector(OVP_LIM_CODE_W - 1 downto 0);
+  signal wdog_max8          : std_logic_vector(WDOG_MAX_MAX_ON_W - 1 downto 0);
+  signal ovp_lim8, uvp_lim8, ocp_lim8 : std_logic_vector(OVP_LIM_CODE_W - 1 downto 0);
+  signal wdog_max           : std_logic_vector(11 downto 0);
+  signal ovp_lim, uvp_lim, ocp_lim : std_logic_vector(11 downto 0);
   signal sample_point       : std_logic_vector(ADC_CFG_SAMPLE_POINT_W - 1 downto 0);
   signal ch_en              : std_logic_vector(ADC_CFG_CH_EN_W - 1 downto 0);
   signal sar_div            : std_logic_vector(ADC_CFG_SAR_DIV_W - 1 downto 0);
-  signal dbg_sel            : std_logic_vector(DBG_MUX_SEL_W - 1 downto 0);
 
   -- dpwm
   signal pwm_q             : std_logic_vector(3 downto 0);
@@ -80,7 +82,6 @@ architecture rtl of core_top is
 
   signal spi_miso : std_logic;
   signal dbg      : std_logic_vector(6 downto 0);
-  signal grp1, grp2, grp3, grp4, grp5, grp6, grp7 : std_logic_vector(6 downto 0);
 begin
   ---------------------------------------------------------------------------- inputs
   sync_ext_cmp : entity work.sync2
@@ -124,11 +125,17 @@ begin
       duty_buck_dither => dbuck_dith, duty_buck_integer => dbuck_int,
       duty_boost_dither => dboost_dith, duty_boost_integer => dboost_int,
       deadtime_rise => dt_rise, deadtime_fall => dt_fall,
-      wdog_max_max_on => wdog_max,
-      ovp_lim_code => ovp_lim, uvp_lim_code => uvp_lim, ocp_lim_code => ocp_lim,
-      adc_cfg_sample_point => sample_point, adc_cfg_sar_div => sar_div, adc_cfg_ch_en => ch_en,
-      dbg_mux_sel => dbg_sel
+      wdog_max_max_on => wdog_max8,
+      ovp_lim_code => ovp_lim8, uvp_lim_code => uvp_lim8, ocp_lim_code => ocp_lim8,
+      adc_cfg_sample_point => sample_point, adc_cfg_sar_div => sar_div, adc_cfg_ch_en => ch_en
     );
+
+  -- The regfile keeps bits 11:4. Upper limits and the watchdog pad with 1111 (trip above
+  -- code*16 + 15; reset 0xFF = 4095 never trips / 4095 clk), the UVP floor pads with 0000.
+  ovp_lim  <= ovp_lim8 & "1111";
+  ocp_lim  <= ocp_lim8 & "1111";
+  uvp_lim  <= uvp_lim8 & "0000";
+  wdog_max <= wdog_max8 & "1111";
 
   ---------------------------------------------------------------------------- PWM
   -- d1 / d2 = DUTY_BUCK / DUTY_BOOST (10.4); dpwm captures them, PWM_PERIOD and DEADTIME at
@@ -191,23 +198,10 @@ begin
     );
 
   ---------------------------------------------------------------------------- debug
-  -- Bit 0 of each group is uio[1] (written rightmost).
-  grp1 <= fault_n & sample_strobe & period_end & q(3) & q(2) & q(1) & q(0);
-  grp2 <= sar_start_i & enabled & ext_sclk & ext_valid & ext_cs_n & sar_valid & sar_clk_i;
-  grp3 <= '0' & '0' & fault_out & dither_en & enabled & s_hw_kill_n & s_ocp_n;
-  grp4 <= s_ext_cmp & s_test_mode & fault_kill & fault_wdog & fault_uvp & fault_ovp
-          & (fault_ocp or fault_ocp_dig);
-  grp5 <= sar_code(7 downto 1);
-  grp6 <= ext_v(11 downto 5);
-  grp7 <= ext_i(11 downto 5);
-
-  u_dbg_mux : entity work.dbg_mux
-    port map (
-      clk => clk, rst_n => rst_n, sel => dbg_sel,
-      grp0 => (others => '0'), grp1 => grp1, grp2 => grp2, grp3 => grp3,
-      grp4 => grp4, grp5 => grp5, grp6 => grp6, grp7 => grp7,
-      dbg => dbg
-    );
+  -- Fixed debug pins uio[7:1] (dbg_mux removed, D-20261125-area-cuts-round3): the SAR and
+  -- ADC timing for bring-up. sar_done is the macro's raw output (no logic, observation
+  -- only); every other bit comes from a flip-flop. Bit 0 = uio[1].
+  dbg <= enabled & ext_valid & period_end & sample_strobe & sar_valid & sar_done & sar_clk_i;
 
   ---------------------------------------------------------------------------- pins
   uo_out  <= fault_n & ext_cs_n & ext_sclk & q(3) & q(2) & q(1) & q(0) & spi_miso;

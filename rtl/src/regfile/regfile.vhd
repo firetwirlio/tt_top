@@ -8,8 +8,9 @@
 -- are std_logic, wider ones std_logic_vector(W-1 downto 0).
 --
 -- Storage: one register per RW register, only as wide as its fields. CTRL holds two bits
--- (enable, dither_en at bit 5); every other RW register is packed from bit 0 (an
--- elaboration assert checks that against the RW masks). Bits outside a field read 0. RO
+-- (enable, dither_en at bit 5). WDOG_MAX and the three limits hold one 8-bit field at
+-- bits 11:4 (D-20261125-area-cuts-round3); every other RW register is packed from bit 0
+-- (elaboration asserts check both against the RW masks). Bits outside a field read 0. RO
 -- registers read their input ports, ID reads ID_RESET, LOCK and unmapped addresses read 0.
 -- Reads: rd_data is registered on rd_en (valid 1 clk after rd_en) and held otherwise.
 -- Shadow registers (PWM_PERIOD, DUTY_BUCK, DUTY_BOOST, DEADTIME): the regfile drives the
@@ -66,8 +67,7 @@ entity regfile is
     ocp_lim_code          : out std_logic_vector(OCP_LIM_CODE_W - 1 downto 0);
     adc_cfg_sample_point  : out std_logic_vector(ADC_CFG_SAMPLE_POINT_W - 1 downto 0);
     adc_cfg_sar_div       : out std_logic_vector(ADC_CFG_SAR_DIV_W - 1 downto 0);
-    adc_cfg_ch_en         : out std_logic_vector(ADC_CFG_CH_EN_W - 1 downto 0);
-    dbg_mux_sel           : out std_logic_vector(DBG_MUX_SEL_W - 1 downto 0)
+    adc_cfg_ch_en         : out std_logic_vector(ADC_CFG_CH_EN_W - 1 downto 0)
   );
 end entity regfile;
 
@@ -92,6 +92,20 @@ architecture rtl of regfile is
     return r;
   end function;
 
+  -- v placed at bit lsb of a word.
+  function place(v : std_logic_vector; lsb : natural) return word is
+    variable r : word := (others => '0');
+  begin
+    r(lsb + v'length - 1 downto lsb) := v;
+    return r;
+  end function;
+
+  -- Mask of one field.
+  function field_mask(lsb, w : natural) return word is
+  begin
+    return place((w - 1 downto 0 => '1'), lsb);
+  end function;
+
   -- Low w bits of the register reset value.
   function rst(r : word; w : natural) return std_logic_vector is
   begin
@@ -104,7 +118,6 @@ architecture rtl of regfile is
   constant DUTY_BUCK_LEN  : natural := DUTY_BUCK_INTEGER_LSB + DUTY_BUCK_INTEGER_W;
   constant DUTY_BOOST_LEN : natural := DUTY_BOOST_INTEGER_LSB + DUTY_BOOST_INTEGER_W;
   constant DEADTIME_LEN   : natural := DEADTIME_FALL_LSB + DEADTIME_FALL_W;
-  constant WDOG_LEN       : natural := WDOG_MAX_MAX_ON_LSB + WDOG_MAX_MAX_ON_W;
   constant ADC_CFG_LEN    : natural := ADC_CFG_CH_EN_LSB + ADC_CFG_CH_EN_W;
 
   constant CTRL_MASK : word := (CTRL_ENABLE_LSB => '1', CTRL_DITHER_EN_LSB => '1', others => '0');
@@ -117,12 +130,11 @@ architecture rtl of regfile is
   signal duty_buck_w  : std_logic_vector(DUTY_BUCK_LEN - 1 downto 0);
   signal duty_boost_w : std_logic_vector(DUTY_BOOST_LEN - 1 downto 0);
   signal deadtime_w   : std_logic_vector(DEADTIME_LEN - 1 downto 0);
-  signal wdog_max_q   : std_logic_vector(WDOG_LEN - 1 downto 0);
+  signal wdog_max_q   : std_logic_vector(WDOG_MAX_MAX_ON_W - 1 downto 0);
   signal ovp_lim_q    : std_logic_vector(OVP_LIM_CODE_W - 1 downto 0);
   signal uvp_lim_q    : std_logic_vector(UVP_LIM_CODE_W - 1 downto 0);
   signal ocp_lim_q    : std_logic_vector(OCP_LIM_CODE_W - 1 downto 0);
   signal adc_cfg_q    : std_logic_vector(ADC_CFG_LEN - 1 downto 0);
-  signal dbg_mux_q    : std_logic_vector(DBG_MUX_SEL_W - 1 downto 0);
 
   signal ctrl_rd      : word;
   signal raw_in_rd    : word;
@@ -137,12 +149,11 @@ begin
   assert DUTY_BUCK_RW_MASK  = low_mask(DUTY_BUCK_LEN)         severity failure;
   assert DUTY_BOOST_RW_MASK = low_mask(DUTY_BOOST_LEN)        severity failure;
   assert DEADTIME_RW_MASK   = low_mask(DEADTIME_LEN)          severity failure;
-  assert WDOG_MAX_RW_MASK   = low_mask(WDOG_LEN)              severity failure;
-  assert OVP_LIM_RW_MASK    = low_mask(ovp_lim_q'length)      severity failure;
-  assert UVP_LIM_RW_MASK    = low_mask(uvp_lim_q'length)      severity failure;
-  assert OCP_LIM_RW_MASK    = low_mask(ocp_lim_q'length)      severity failure;
+  assert WDOG_MAX_RW_MASK   = field_mask(WDOG_MAX_MAX_ON_LSB, WDOG_MAX_MAX_ON_W) severity failure;
+  assert OVP_LIM_RW_MASK    = field_mask(OVP_LIM_CODE_LSB, OVP_LIM_CODE_W)     severity failure;
+  assert UVP_LIM_RW_MASK    = field_mask(UVP_LIM_CODE_LSB, UVP_LIM_CODE_W)     severity failure;
+  assert OCP_LIM_RW_MASK    = field_mask(OCP_LIM_CODE_LSB, OCP_LIM_CODE_W)     severity failure;
   assert ADC_CFG_RW_MASK    = low_mask(ADC_CFG_LEN)           severity failure;
-  assert DBG_MUX_RW_MASK    = low_mask(dbg_mux_q'length)      severity failure;
   assert PWM_PERIOD_SHADOW and DUTY_BUCK_SHADOW and DUTY_BOOST_SHADOW and DEADTIME_SHADOW
     severity failure;
 
@@ -175,12 +186,11 @@ begin
       duty_buck_w  <= rst(DUTY_BUCK_RESET, DUTY_BUCK_LEN);
       duty_boost_w <= rst(DUTY_BOOST_RESET, DUTY_BOOST_LEN);
       deadtime_w   <= rst(DEADTIME_RESET, DEADTIME_LEN);
-      wdog_max_q   <= rst(WDOG_MAX_RESET, WDOG_LEN);
-      ovp_lim_q    <= rst(OVP_LIM_RESET, ovp_lim_q'length);
-      uvp_lim_q    <= rst(UVP_LIM_RESET, uvp_lim_q'length);
-      ocp_lim_q    <= rst(OCP_LIM_RESET, ocp_lim_q'length);
+      wdog_max_q   <= WDOG_MAX_RESET(WDOG_MAX_MAX_ON_LSB + WDOG_MAX_MAX_ON_W - 1 downto WDOG_MAX_MAX_ON_LSB);
+      ovp_lim_q    <= OVP_LIM_RESET(OVP_LIM_CODE_LSB + OVP_LIM_CODE_W - 1 downto OVP_LIM_CODE_LSB);
+      uvp_lim_q    <= UVP_LIM_RESET(UVP_LIM_CODE_LSB + UVP_LIM_CODE_W - 1 downto UVP_LIM_CODE_LSB);
+      ocp_lim_q    <= OCP_LIM_RESET(OCP_LIM_CODE_LSB + OCP_LIM_CODE_W - 1 downto OCP_LIM_CODE_LSB);
       adc_cfg_q    <= rst(ADC_CFG_RESET, ADC_CFG_LEN);
-      dbg_mux_q    <= rst(DBG_MUX_RESET, dbg_mux_q'length);
       rd_data      <= (others => '0');
     elsif rising_edge(clk) then
       if wr_en = '1' then
@@ -206,13 +216,12 @@ begin
             end if;
           when ADDR_WDOG_MAX   =>
             if lock_open or not WDOG_MAX_LOCKED then
-              wdog_max_q <= wr_data(wdog_max_q'range);
+              wdog_max_q <= wr_data(WDOG_MAX_MAX_ON_LSB + WDOG_MAX_MAX_ON_W - 1 downto WDOG_MAX_MAX_ON_LSB);
             end if;
-          when ADDR_OVP_LIM    => ovp_lim_q    <= wr_data(ovp_lim_q'range);
-          when ADDR_UVP_LIM    => uvp_lim_q    <= wr_data(uvp_lim_q'range);
-          when ADDR_OCP_LIM    => ocp_lim_q    <= wr_data(ocp_lim_q'range);
+          when ADDR_OVP_LIM    => ovp_lim_q    <= wr_data(OVP_LIM_CODE_LSB + OVP_LIM_CODE_W - 1 downto OVP_LIM_CODE_LSB);
+          when ADDR_UVP_LIM    => uvp_lim_q    <= wr_data(UVP_LIM_CODE_LSB + UVP_LIM_CODE_W - 1 downto UVP_LIM_CODE_LSB);
+          when ADDR_OCP_LIM    => ocp_lim_q    <= wr_data(OCP_LIM_CODE_LSB + OCP_LIM_CODE_W - 1 downto OCP_LIM_CODE_LSB);
           when ADDR_ADC_CFG    => adc_cfg_q    <= wr_data(adc_cfg_q'range);
-          when ADDR_DBG_MUX    => dbg_mux_q    <= wr_data(dbg_mux_q'range);
           when others          => null;   -- RO, W1C (above), LOCK (key_ok), unmapped
         end case;
       end if;
@@ -232,16 +241,15 @@ begin
           when ADDR_DUTY_BUCK  => rd_data <= zx(duty_buck_w);
           when ADDR_DUTY_BOOST => rd_data <= zx(duty_boost_w);
           when ADDR_DEADTIME   => rd_data <= zx(deadtime_w);
-          when ADDR_WDOG_MAX   => rd_data <= zx(wdog_max_q);
-          when ADDR_OVP_LIM    => rd_data <= zx(ovp_lim_q);
-          when ADDR_UVP_LIM    => rd_data <= zx(uvp_lim_q);
-          when ADDR_OCP_LIM    => rd_data <= zx(ocp_lim_q);
+          when ADDR_WDOG_MAX   => rd_data <= place(wdog_max_q, WDOG_MAX_MAX_ON_LSB);
+          when ADDR_OVP_LIM    => rd_data <= place(ovp_lim_q, OVP_LIM_CODE_LSB);
+          when ADDR_UVP_LIM    => rd_data <= place(uvp_lim_q, UVP_LIM_CODE_LSB);
+          when ADDR_OCP_LIM    => rd_data <= place(ocp_lim_q, OCP_LIM_CODE_LSB);
           when ADDR_ADC_CFG    => rd_data <= zx(adc_cfg_q);
           when ADDR_SAR_V      => rd_data <= zx(sar_v_code);
           when ADDR_EXT_V      => rd_data <= zx(ext_v_code);
           when ADDR_EXT_I      => rd_data <= zx(ext_i_code);
           when ADDR_RAW_IN     => rd_data <= raw_in_rd;
-          when ADDR_DBG_MUX    => rd_data <= zx(dbg_mux_q);
           when others          => rd_data <= (others => '0');   -- LOCK (WO), removed, unmapped
         end case;
       end if;
@@ -257,12 +265,11 @@ begin
   duty_boost_integer   <= duty_boost_w(DUTY_BOOST_INTEGER_LSB + DUTY_BOOST_INTEGER_W - 1 downto DUTY_BOOST_INTEGER_LSB);
   deadtime_rise        <= deadtime_w(DEADTIME_RISE_LSB + DEADTIME_RISE_W - 1 downto DEADTIME_RISE_LSB);
   deadtime_fall        <= deadtime_w(DEADTIME_FALL_LSB + DEADTIME_FALL_W - 1 downto DEADTIME_FALL_LSB);
-  wdog_max_max_on      <= wdog_max_q(WDOG_MAX_MAX_ON_LSB + WDOG_MAX_MAX_ON_W - 1 downto WDOG_MAX_MAX_ON_LSB);
+  wdog_max_max_on      <= wdog_max_q;
   ovp_lim_code         <= ovp_lim_q;
   uvp_lim_code         <= uvp_lim_q;
   ocp_lim_code         <= ocp_lim_q;
   adc_cfg_sample_point <= adc_cfg_q(ADC_CFG_SAMPLE_POINT_LSB + ADC_CFG_SAMPLE_POINT_W - 1 downto ADC_CFG_SAMPLE_POINT_LSB);
   adc_cfg_sar_div      <= adc_cfg_q(ADC_CFG_SAR_DIV_LSB + ADC_CFG_SAR_DIV_W - 1 downto ADC_CFG_SAR_DIV_LSB);
   adc_cfg_ch_en        <= adc_cfg_q(ADC_CFG_CH_EN_LSB + ADC_CFG_CH_EN_W - 1 downto ADC_CFG_CH_EN_LSB);
-  dbg_mux_sel          <= dbg_mux_q;
 end architecture rtl;

@@ -1,0 +1,37 @@
+block: regfile
+status: draft
+revised: 2026-11-20 (D-20261120-area-cuts-round2)
+approved_by: null
+approved_date: null
+sources:
+  - rtl/regmap/regmap.yaml
+  - docs/architecture.md#spi-register-interface
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async-assert sync-release}
+  latency_cycles: 1
+  ports:
+    - {name: wr_en, dir: in, width: 1}
+    - {name: rd_en, dir: in, width: 1}
+    - {name: addr, dir: in, width: 7}
+    - {name: wr_data, dir: in, width: 16}
+    - {name: rd_data, dir: out, width: 16}
+    - {name: status_flags, dir: in, width: 16}
+    - {name: enabled, dir: out, width: 1}
+    - {name: clear_strobes, dir: out, width: 16}
+  regmap_fields: [all]
+requirements:
+  - {id: REQ-regfile-01, text: "reset values match regmap.yaml", limits: {}}
+  - {id: REQ-regfile-02, text: "ID = 0x2601; RO writes ignored", limits: {}}
+  - {id: REQ-regfile-03, text: "every RW field reads back what was written (SCRATCH removed)", limits: {errors: 0}}
+  - {id: REQ-regfile-04, text: "only RW/WO field bits writable; unused bits read 0", limits: {}}
+  - {id: REQ-regfile-05, text: "shadow registers read back at once; outputs follow the written value (dpwm applies at period start)", limits: {errors: 0}}
+  - {id: REQ-regfile-06, text: "enable needs the unlock key on the previous write", limits: {}}
+  - {id: REQ-regfile-07, text: "locked registers ignore writes while enabled without the key", limits: {}}
+  - {id: REQ-regfile-08, text: "STATUS W1C bits read status_flags; W1C write of 1 pulses clear_strobes once", limits: {max_violations: 0}}
+  - {id: REQ-regfile-12, text: "any status_flags W1C bit clears enabled; re-enable needs the key", limits: {max_violations: 0}}
+  - {id: REQ-regfile-09, text: "LOCK reads 0", limits: {}}
+  - {id: REQ-regfile-10, text: "unmapped addresses read 0, ignore writes", limits: {}}
+out_of_scope:
+  - SPI framing
+  - Fault detection

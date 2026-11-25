@@ -2,5 +2,13 @@
   "env.decisions_log": 1,
   "env.lint": 1,
   "env.regmap": 1,
-  "verif.runner.selftest": 18
+  "fpga.uart.bridge": 14,
+  "hil.harness.sim": 25,
+  "hil.model.selftest": 11,
+  "hil.plant.contract": 26,
+  "layout.harden.top": 14,
+  "layout.precheck.top": 1,
+  "rtl.dpwm.contract": 55,
+  "rtl.spi_slave.contract": 23,
+  "verif.runner.selftest": 21
 }

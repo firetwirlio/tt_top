@@ -1,0 +1,12 @@
+# VHDL sources for this hardening run, in any order (scripts/harden.sh).
+rtl/regmap/gen/regmap_pkg.vhd
+rtl/src/sync2/sync2.vhd
+rtl/src/spi_slave/spi_slave.vhd
+rtl/src/regfile/regfile.vhd
+rtl/src/dpwm/dpwm.vhd
+rtl/src/sar_if/sar_if.vhd
+rtl/src/spi_master/spi_master.vhd
+rtl/src/protect/protect.vhd
+rtl/src/gate_safety/gate_safety.vhd
+rtl/src/core_top/core_top.vhd
+rtl/src/tt_um_cdbn_psu/tt_um_cdbn_psu.vhd

@@ -22,7 +22,10 @@ endif
 
 RUNNER := $(PY) verif/runner/run.py
 
-.PHONY: help setup check-env lint regmap quick full decisions-log
+.PHONY: help setup check-env lint regmap quick full decisions-log harden export precheck fpga-bringup fpga-uart hil
+
+# Design to harden: a directory under layout/digital/ (the TT top cell by default).
+DESIGN ?= tt_um_cdbn_psu
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -36,7 +39,12 @@ check-env: ## Verify tool versions against env/versions.txt (host + container)
 	$(CTR) scripts/check_env.sh --container
 
 lint: ## VHDL analyze (GHDL), SV parse, Python/shell/Tcl syntax
-	$(CTR) scripts/lint.sh
+ifeq ($(USE_CONTAINER),1)
+	$(CTR) env LINT_SCOPE=container scripts/lint.sh
+	LINT_SCOPE=host scripts/lint.sh
+else
+	scripts/lint.sh
+endif
 
 regmap: ## Regenerate regmap views from regmap.yaml; fail if they differ from git
 	$(PY) scripts/regmap_gen.py
@@ -50,12 +58,55 @@ quick: ## Fast sim-point subset (dev loop, agents)
 full: ## Every sim point in verif/simpoints.yaml (the PR gate); records check counts
 	$(RUNNER) --set full --record
 
+harden: ## LibreLane run for DESIGN (default: TT top cell); VHDL -> Verilog first
+	$(CTR) scripts/harden.sh $(DESIGN)
+
+export: ## Dry-run TT export of DESIGN into build/export (EXPORT_TO_TT=1 writes tt/; human gate)
+	scripts/export.sh $(DESIGN)
+
+precheck: ## TT precheck (pinned tt-support-tools) on build/export
+	$(CTR) scripts/precheck.sh $(DESIGN)
+
 decisions-log: ## Regenerate docs/decisions/LOG.md from the D-files
 	$(PY) scripts/decisions_log.py
 
+VIVADO := vivado -mode batch -nojournal -notrace
+FPGA_OUT := build/fpga
+
+fpga-bringup: ## SCU35 blink test: build the bitstream, program over JTAG, check DONE
+	mkdir -p $(FPGA_OUT)/bringup
+	$(VIVADO) -log $(FPGA_OUT)/bringup/build.log -source fpga/build.tcl \
+	    -tclargs blink_top $(FPGA_OUT)/bringup fpga/xdc/scu35_bringup.xdc fpga/bringup/blink_top.vhd
+	$(VIVADO) -log $(FPGA_OUT)/bringup/program.log -source fpga/program.tcl \
+	    -tclargs $(FPGA_OUT)/bringup/blink_top.pdi
+
+UART_SRCS := fpga/uart/uart_rx.vhd fpga/uart/uart_tx.vhd fpga/uart/byte_fifo.vhd
+
+fpga-uart: ## SCU35 UART loopback: build, program, echo test on all three USB-UART ports
+	mkdir -p $(FPGA_OUT)/uart
+	$(VIVADO) -log $(FPGA_OUT)/uart/build.log -source fpga/build.tcl \
+	    -tclargs uart_loop_top $(FPGA_OUT)/uart fpga/xdc/scu35_bringup.xdc fpga/xdc/scu35_uart.xdc \
+	    $(UART_SRCS) fpga/bringup/uart_loop_top.vhd
+	$(VIVADO) -log $(FPGA_OUT)/uart/program.log -source fpga/program.tcl \
+	    -tclargs $(FPGA_OUT)/uart/uart_loop_top.pdi
+	$(PY) hil/host/uart_loopback.py
+
+HIL_SRCS := $(UART_SRCS) fpga/uart/uart_bridge.vhd hil/plant_rtl/buckboost_plant.vhd \
+            fpga/hil/gate_gen.vhd fpga/hil/hil_core.vhd fpga/hil/hil_top.vhd
+
+hil: ## FPGA HIL: xsim reference run, build + program the SCU35, run scenarios, score
+	fpga/hil/tb/run_hil_core_tb.sh
+	mkdir -p $(FPGA_OUT)/hil
+	$(VIVADO) -log $(FPGA_OUT)/hil/build.log -source fpga/build.tcl \
+	    -tclargs hil_top $(FPGA_OUT)/hil fpga/xdc/scu35_bringup.xdc fpga/xdc/scu35_uart.xdc \
+	    $(HIL_SRCS)
+	$(VIVADO) -log $(FPGA_OUT)/hil/program.log -source fpga/program.tcl \
+	    -tclargs $(FPGA_OUT)/hil/hil_top.pdi
+	$(PY) hil/host/run_harness.py board --sim build/hil_core_tb
+
 # --- not built yet ---------------------------------------------------------------
-NOT_IMPLEMENTED := sim-rtl sim-hil hil sim-analog sim-corners harden gl-sim sta drc lvs pex \
-                   sim-post fpga export precheck dashboard context
+NOT_IMPLEMENTED := sim-rtl sim-hil sim-analog sim-corners gl-sim sta drc lvs pex \
+                   sim-post fpga dashboard context
 
 .PHONY: $(NOT_IMPLEMENTED)
 $(NOT_IMPLEMENTED):

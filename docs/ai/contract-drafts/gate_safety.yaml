@@ -1,0 +1,48 @@
+block: gate_safety
+status: draft
+approved_by: null
+approved_date: null
+sources:
+  - docs/architecture.md#gate-safety-rules-hard-rules-each-one-a-sim-point
+  - docs/architecture.md#pin-map
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async combinational on q}
+  latency_cycles: 0
+  ports:
+    - {name: clk, dir: in, width: 1}
+    - {name: rst_n, dir: in, width: 1}
+    - {name: ena, dir: in, width: 1}
+    - {name: hw_kill_n_raw, dir: in, width: 1}
+    - {name: ocp_n_raw, dir: in, width: 1}
+    - {name: pwm_q, dir: in, width: 4}
+    - {name: enable, dir: in, width: 1}
+    - {name: fault_in, dir: in, width: 1}
+    - {name: wdog_max, dir: in, width: 12}
+    - {name: clear_kill, dir: in, width: 1}
+    - {name: clear_ocp, dir: in, width: 1}
+    - {name: clear_wdog, dir: in, width: 1}
+    - {name: q, dir: out, width: 4}
+    - {name: fault_kill, dir: out, width: 1}
+    - {name: fault_ocp, dir: out, width: 1}
+    - {name: fault_wdog, dir: out, width: 1}
+    - {name: fault_n, dir: out, width: 1}
+  regmap_fields: [CTRL.enable, WDOG_MAX.max_on, STATUS.fault_kill, STATUS.fault_ocp, STATUS.fault_wdog]
+requirements:
+  - {id: REQ-gate_safety-01, text: "rst_n=0 forces q=0 combinationally", limits: {max_cycles: 0}}
+  - {id: REQ-gate_safety-02, text: "ena=0 forces q=0 combinationally", limits: {max_cycles: 0}}
+  - {id: REQ-gate_safety-03, text: "hw_kill_n_raw=0 forces q=0 combinationally", limits: {max_cycles: 0}}
+  - {id: REQ-gate_safety-04, text: "ocp_n_raw=0 forces q=0 combinationally", limits: {max_cycles: 0}}
+  - {id: REQ-gate_safety-05, text: "q=0 after reset until enable", limits: {max_violations: 0}}
+  - {id: REQ-gate_safety-06, text: "Q1/Q2 and Q4/Q3 never high together; overlap request forces both low", limits: {max_violations: 0}}
+  - {id: REQ-gate_safety-07, text: "hw_kill_n low >= 3 clk latches fault_kill until clear", limits: {max_cycles: 3}}
+  - {id: REQ-gate_safety-08, text: "ocp_n low >= 3 clk latches fault_ocp until clear", limits: {max_cycles: 3}}
+  - {id: REQ-gate_safety-09, text: "Q1 or Q3 high > wdog_max clk latches fault_wdog, q=0 next clk; Q2/Q4 exempt; wdog_max=0 trips after 1 clk", limits: {trip_cycles_over_max: 1}}
+  - {id: REQ-gate_safety-10, text: "any latched fault forces q=0 and fault_n=0", limits: {max_cycles: 0}}
+  - {id: REQ-gate_safety-11, text: "clear while the cause is active leaves the flag set", limits: {max_violations: 0}}
+  - {id: REQ-gate_safety-12, text: "no fault and enabled: q follows pwm_q with no latency", limits: {max_cycles: 0}}
+out_of_scope:
+  - Dead-time insertion (dpwm)
+  - OVP/UVP/digital OCP on ADC codes (protect, via fault_in)
+  - Unlock sequence and STATUS register (regfile)
+  - Board-level protection

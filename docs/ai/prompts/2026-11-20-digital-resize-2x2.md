@@ -31,3 +31,18 @@ review. allow other halted chates to finisht ehir work.
 - core_top 38.0k -> 20.0k um2 pre-placement; harden experiment in a 142 x 220 um die.
 - PDR/CDR review doc written as a Claude Doc for Blake.
 - Peer session area-19-25k-branches told about the branch; it was read-only, no collision.
+
+## Follow-up prompt (Blake, 2026-11-25)
+We need to close this out. Round 3: seems important to keep dither but we really need to reduce
+size or anything we can do further to simplify the digital logic. Specifically, the registers
+appear to take a lot of area. Boost clamp: we agreed to keep the boost clamp in firmware, but you
+may need to explain this risk in more detail. All contracts approved. Firmware loop rate and
+tolerance for the HIL test: explain options in more detail. Keep working on this, Calvin really
+needs the area to fit asap.
+
+## What the session did (11-25)
+- D-20261125-area-cuts-round3 (accepted): spi_slave single shift register (implementation only),
+  8-bit OVP/UVP/OCP/WDOG fields at bits 11:4, fixed debug pins (dbg_mux removed), ch_en 1 bit.
+  core_top 20.0k -> 16.9k um2, 364 FFs. gate_safety wdog_max port pinned to its contract width (12).
+- Contract drafts core_top and regfile rev 11-25 (deltas flagged), dbg_mux marked removed.
+- Harden experiment rerun on the new netlist; verifier rerun; approvals per Blake.

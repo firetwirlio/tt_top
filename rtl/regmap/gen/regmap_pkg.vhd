@@ -108,48 +108,48 @@ package regmap_pkg is
 
   -- 0x0D WDOG_MAX: Max-on-time watchdog limit per gate
   constant ADDR_WDOG_MAX : std_logic_vector(6 downto 0) := "0001101";
-  constant WDOG_MAX_RESET    : std_logic_vector(15 downto 0) := "0000111111111111";
-  constant WDOG_MAX_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
+  constant WDOG_MAX_RESET    : std_logic_vector(15 downto 0) := "0000111111110000";
+  constant WDOG_MAX_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111110000";
   constant WDOG_MAX_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant WDOG_MAX_SHADOW   : boolean := false;
   constant WDOG_MAX_LOCKED   : boolean := true;
-  constant WDOG_MAX_MAX_ON_LSB : natural := 0;
-  constant WDOG_MAX_MAX_ON_W   : natural := 12;
+  constant WDOG_MAX_MAX_ON_LSB : natural := 4;
+  constant WDOG_MAX_MAX_ON_W   : natural := 8;
 
   -- 0x19 OVP_LIM: Over-voltage limit
   constant ADDR_OVP_LIM : std_logic_vector(6 downto 0) := "0011001";
-  constant OVP_LIM_RESET    : std_logic_vector(15 downto 0) := "0000111111111111";
-  constant OVP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
+  constant OVP_LIM_RESET    : std_logic_vector(15 downto 0) := "0000111111110000";
+  constant OVP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111110000";
   constant OVP_LIM_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant OVP_LIM_SHADOW   : boolean := false;
   constant OVP_LIM_LOCKED   : boolean := false;
-  constant OVP_LIM_CODE_LSB : natural := 0;
-  constant OVP_LIM_CODE_W   : natural := 12;
+  constant OVP_LIM_CODE_LSB : natural := 4;
+  constant OVP_LIM_CODE_W   : natural := 8;
 
   -- 0x1A UVP_LIM: Under-voltage limit
   constant ADDR_UVP_LIM : std_logic_vector(6 downto 0) := "0011010";
   constant UVP_LIM_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant UVP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
+  constant UVP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111110000";
   constant UVP_LIM_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant UVP_LIM_SHADOW   : boolean := false;
   constant UVP_LIM_LOCKED   : boolean := false;
-  constant UVP_LIM_CODE_LSB : natural := 0;
-  constant UVP_LIM_CODE_W   : natural := 12;
+  constant UVP_LIM_CODE_LSB : natural := 4;
+  constant UVP_LIM_CODE_W   : natural := 8;
 
   -- 0x1B OCP_LIM: Digital over-current limit
   constant ADDR_OCP_LIM : std_logic_vector(6 downto 0) := "0011011";
-  constant OCP_LIM_RESET    : std_logic_vector(15 downto 0) := "0000111111111111";
-  constant OCP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
+  constant OCP_LIM_RESET    : std_logic_vector(15 downto 0) := "0000111111110000";
+  constant OCP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111110000";
   constant OCP_LIM_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant OCP_LIM_SHADOW   : boolean := false;
   constant OCP_LIM_LOCKED   : boolean := false;
-  constant OCP_LIM_CODE_LSB : natural := 0;
-  constant OCP_LIM_CODE_W   : natural := 12;
+  constant OCP_LIM_CODE_LSB : natural := 4;
+  constant OCP_LIM_CODE_W   : natural := 8;
 
   -- 0x1C ADC_CFG: ADC sequencing
   constant ADDR_ADC_CFG : std_logic_vector(6 downto 0) := "0011100";
-  constant ADC_CFG_RESET    : std_logic_vector(15 downto 0) := "1100000001111101";
-  constant ADC_CFG_RW_MASK  : std_logic_vector(15 downto 0) := "1111111111111111";
+  constant ADC_CFG_RESET    : std_logic_vector(15 downto 0) := "0100000001111101";
+  constant ADC_CFG_RW_MASK  : std_logic_vector(15 downto 0) := "0111111111111111";
   constant ADC_CFG_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant ADC_CFG_SHADOW   : boolean := false;
   constant ADC_CFG_LOCKED   : boolean := false;
@@ -158,7 +158,7 @@ package regmap_pkg is
   constant ADC_CFG_SAR_DIV_LSB : natural := 10;
   constant ADC_CFG_SAR_DIV_W   : natural := 4;
   constant ADC_CFG_CH_EN_LSB : natural := 14;
-  constant ADC_CFG_CH_EN_W   : natural := 2;
+  constant ADC_CFG_CH_EN_W   : natural := 1;
 
   -- 0x1F SAR_V: Latest on-chip SAR code, channel 0 (Vout)
   constant ADDR_SAR_V : std_logic_vector(6 downto 0) := "0011111";
@@ -205,14 +205,4 @@ package regmap_pkg is
   constant RAW_IN_HW_KILL_N_W   : natural := 1;
   constant RAW_IN_TEST_MODE_LSB : natural := 3;
   constant RAW_IN_TEST_MODE_W   : natural := 1;
-
-  -- 0x30 DBG_MUX: Debug mux select for uio[7:1]
-  constant ADDR_DBG_MUX : std_logic_vector(6 downto 0) := "0110000";
-  constant DBG_MUX_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant DBG_MUX_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000001111";
-  constant DBG_MUX_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant DBG_MUX_SHADOW   : boolean := false;
-  constant DBG_MUX_LOCKED   : boolean := false;
-  constant DBG_MUX_SEL_LSB : natural := 0;
-  constant DBG_MUX_SEL_W   : natural := 4;
 end package regmap_pkg;

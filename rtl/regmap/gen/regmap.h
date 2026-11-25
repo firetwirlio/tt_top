@@ -92,35 +92,35 @@
 
 /* 0x0D WDOG_MAX: Max-on-time watchdog limit per gate */
 #define REG_WDOG_MAX_ADDR 0x0Du
-#define REG_WDOG_MAX_RESET 0x0FFFu
-#define REG_WDOG_MAX_MAX_ON_LSB 0u
-#define REG_WDOG_MAX_MAX_ON_WIDTH 12u
-#define REG_WDOG_MAX_MAX_ON_MASK 0x0FFFu
+#define REG_WDOG_MAX_RESET 0x0FF0u
+#define REG_WDOG_MAX_MAX_ON_LSB 4u
+#define REG_WDOG_MAX_MAX_ON_WIDTH 8u
+#define REG_WDOG_MAX_MAX_ON_MASK 0x0FF0u
 
 /* 0x19 OVP_LIM: Over-voltage limit */
 #define REG_OVP_LIM_ADDR 0x19u
-#define REG_OVP_LIM_RESET 0x0FFFu
-#define REG_OVP_LIM_CODE_LSB 0u
-#define REG_OVP_LIM_CODE_WIDTH 12u
-#define REG_OVP_LIM_CODE_MASK 0x0FFFu
+#define REG_OVP_LIM_RESET 0x0FF0u
+#define REG_OVP_LIM_CODE_LSB 4u
+#define REG_OVP_LIM_CODE_WIDTH 8u
+#define REG_OVP_LIM_CODE_MASK 0x0FF0u
 
 /* 0x1A UVP_LIM: Under-voltage limit */
 #define REG_UVP_LIM_ADDR 0x1Au
 #define REG_UVP_LIM_RESET 0x0000u
-#define REG_UVP_LIM_CODE_LSB 0u
-#define REG_UVP_LIM_CODE_WIDTH 12u
-#define REG_UVP_LIM_CODE_MASK 0x0FFFu
+#define REG_UVP_LIM_CODE_LSB 4u
+#define REG_UVP_LIM_CODE_WIDTH 8u
+#define REG_UVP_LIM_CODE_MASK 0x0FF0u
 
 /* 0x1B OCP_LIM: Digital over-current limit */
 #define REG_OCP_LIM_ADDR 0x1Bu
-#define REG_OCP_LIM_RESET 0x0FFFu
-#define REG_OCP_LIM_CODE_LSB 0u
-#define REG_OCP_LIM_CODE_WIDTH 12u
-#define REG_OCP_LIM_CODE_MASK 0x0FFFu
+#define REG_OCP_LIM_RESET 0x0FF0u
+#define REG_OCP_LIM_CODE_LSB 4u
+#define REG_OCP_LIM_CODE_WIDTH 8u
+#define REG_OCP_LIM_CODE_MASK 0x0FF0u
 
 /* 0x1C ADC_CFG: ADC sequencing */
 #define REG_ADC_CFG_ADDR 0x1Cu
-#define REG_ADC_CFG_RESET 0xC07Du
+#define REG_ADC_CFG_RESET 0x407Du
 #define REG_ADC_CFG_SAMPLE_POINT_LSB 0u
 #define REG_ADC_CFG_SAMPLE_POINT_WIDTH 10u
 #define REG_ADC_CFG_SAMPLE_POINT_MASK 0x03FFu
@@ -128,8 +128,8 @@
 #define REG_ADC_CFG_SAR_DIV_WIDTH 4u
 #define REG_ADC_CFG_SAR_DIV_MASK 0x3C00u
 #define REG_ADC_CFG_CH_EN_LSB 14u
-#define REG_ADC_CFG_CH_EN_WIDTH 2u
-#define REG_ADC_CFG_CH_EN_MASK 0xC000u
+#define REG_ADC_CFG_CH_EN_WIDTH 1u
+#define REG_ADC_CFG_CH_EN_MASK 0x4000u
 
 /* 0x1F SAR_V: Latest on-chip SAR code, channel 0 (Vout) */
 #define REG_SAR_V_ADDR 0x1Fu
@@ -167,12 +167,5 @@
 #define REG_RAW_IN_TEST_MODE_LSB 3u
 #define REG_RAW_IN_TEST_MODE_WIDTH 1u
 #define REG_RAW_IN_TEST_MODE_MASK 0x0008u
-
-/* 0x30 DBG_MUX: Debug mux select for uio[7:1] */
-#define REG_DBG_MUX_ADDR 0x30u
-#define REG_DBG_MUX_RESET 0x0000u
-#define REG_DBG_MUX_SEL_LSB 0u
-#define REG_DBG_MUX_SEL_WIDTH 4u
-#define REG_DBG_MUX_SEL_MASK 0x000Fu
 
 #endif /* TTSKY26D_REGMAP_H */

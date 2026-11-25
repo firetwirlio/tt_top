@@ -1,6 +1,6 @@
 block: core_top
 status: draft
-revised: 2026-11-20 (D-20261120-area-cuts-round2, firmware loop)
+revised: 2026-11-25 (D-20261125-area-cuts-round3; rev 11-20 approved by Blake 2026-11-25)
 approved_by: null
 approved_date: null
 sources:
@@ -33,7 +33,7 @@ interface:
     ui: [spi_sclk, spi_cs_n, spi_mosi, ext_adc_miso, ocp_n, ext_cmp, hw_kill_n, test_mode]
     uo: [spi_miso, q1_buck_hs, q2_buck_ls, q3_boost_ls, q4_boost_hs, ext_adc_sclk, ext_adc_cs_n, fault_n]
     uio: [ext_adc_mosi, dbg0, dbg1, dbg2, dbg3, dbg4, dbg5, dbg6]
-  reset_outputs: {uo_out: 0x60, uio_out: 0x00, uio_oe: 0xFF, uo_out_after_reset_idle: 0xE0, sar_clk: 1, sar_start: 0, sar_ch: 0}
+  reset_outputs: {uo_out: 0x60, uio_out: 0x02, uio_oe: 0xFF, uo_out_after_reset_idle: 0xE0, sar_clk: 1, sar_start: 0, sar_ch: 0}
   instance_generics:
     sar_if: {CODE_XOR: 0x7F}
   status_flags:
@@ -50,14 +50,14 @@ interface:
     3: [gate_safety.clear_wdog]
     4: [gate_safety.clear_kill]
   regfile_port_naming: "<reg>_<field>, lower case (regfile.md)"
-  debug_groups:
-    1: [q1, q2, q3, q4, period_end, sample_strobe, fault_n]
-    2: [sar_clk, sar_valid, ext_cs_n, ext_valid, ext_sclk, enabled, sar_start]
-    3: [ocp_n_sync, hw_kill_n_sync, enabled, dither_en, fault_out, "0", "0"]
-    4: [fault_ocp, fault_ovp, fault_uvp, fault_wdog, fault_kill, test_mode_sync, ext_cmp_sync]
-    5: "sar_code[7:1]"
-    6: "ext_v[11:5]"
-    7: "ext_i[11:5]"
+  debug_pins:
+    uio1: sar_clk
+    uio2: sar_done_raw
+    uio3: sar_valid
+    uio4: sample_strobe
+    uio5: period_end
+    uio6: ext_valid
+    uio7: enabled
   firmware_loop: "DUTY_BUCK/DUTY_BOOST -> dpwm d1/d2; protect on ext_v/ext_i/ext_valid; uvp_arm = enabled"
   regmap_fields: [all]
 requirements:
@@ -72,6 +72,7 @@ requirements:
   - {id: REQ-core_top-12, text: "removed registers read 0 and their writes change no pin", limits: {differences: 0}}
   - {id: REQ-core_top-13, text: "sar_start level, sar_clk one 16+2*sar_div low pulse per period, sar_ch 0", limits: {tolerance_clk: 0, max_violations: 0}}
   - {id: REQ-core_top-14, text: "UVP armed only while enabled; UVP_LIM 0 never trips", limits: {max_violations: 0}}
+  - {id: REQ-core_top-16, text: "8-bit OVP/UVP/OCP/WDOG thresholds: code[11:4]*16 + 15 (OVP, OCP, WDOG) and code[11:4]*16 (UVP)", limits: {tolerance_codes: 0, tolerance_clk: 0}}
   - {id: REQ-core_top-15, text: "firmware-in-the-loop CV at the 3 OP points (HIL)", limits: {tbd: "from a model run at the firmware loop rate (Q8)"}}
 removed_requirements: [REQ-core_top-07, REQ-core_top-09, REQ-core_top-10]
 out_of_scope:

@@ -89,20 +89,20 @@ REGS = {
     },
     'WDOG_MAX': {
         'addr': 0x0D,
-        'reset': 0x0FFF,
+        'reset': 0x0FF0,
         'shadow': False,
         'locked': True,
         'fields': {
-            'max_on': {'lsb': 0, 'width': 12, 'access': 'rw', 'reset': 0xFFF},
+            'max_on': {'lsb': 4, 'width': 8, 'access': 'rw', 'reset': 0xFF},
         },
     },
     'OVP_LIM': {
         'addr': 0x19,
-        'reset': 0x0FFF,
+        'reset': 0x0FF0,
         'shadow': False,
         'locked': False,
         'fields': {
-            'code': {'lsb': 0, 'width': 12, 'access': 'rw', 'reset': 0xFFF},
+            'code': {'lsb': 4, 'width': 8, 'access': 'rw', 'reset': 0xFF},
         },
     },
     'UVP_LIM': {
@@ -111,27 +111,27 @@ REGS = {
         'shadow': False,
         'locked': False,
         'fields': {
-            'code': {'lsb': 0, 'width': 12, 'access': 'rw', 'reset': 0x0},
+            'code': {'lsb': 4, 'width': 8, 'access': 'rw', 'reset': 0x0},
         },
     },
     'OCP_LIM': {
         'addr': 0x1B,
-        'reset': 0x0FFF,
+        'reset': 0x0FF0,
         'shadow': False,
         'locked': False,
         'fields': {
-            'code': {'lsb': 0, 'width': 12, 'access': 'rw', 'reset': 0xFFF},
+            'code': {'lsb': 4, 'width': 8, 'access': 'rw', 'reset': 0xFF},
         },
     },
     'ADC_CFG': {
         'addr': 0x1C,
-        'reset': 0xC07D,
+        'reset': 0x407D,
         'shadow': False,
         'locked': False,
         'fields': {
             'sample_point': {'lsb': 0, 'width': 10, 'access': 'rw', 'reset': 0x7D},
             'sar_div': {'lsb': 10, 'width': 4, 'access': 'rw', 'reset': 0x0},
-            'ch_en': {'lsb': 14, 'width': 2, 'access': 'rw', 'reset': 0x3},
+            'ch_en': {'lsb': 14, 'width': 1, 'access': 'rw', 'reset': 0x1},
         },
     },
     'SAR_V': {
@@ -171,15 +171,6 @@ REGS = {
             'ocp_n': {'lsb': 1, 'width': 1, 'access': 'ro', 'reset': 0x0},
             'hw_kill_n': {'lsb': 2, 'width': 1, 'access': 'ro', 'reset': 0x0},
             'test_mode': {'lsb': 3, 'width': 1, 'access': 'ro', 'reset': 0x0},
-        },
-    },
-    'DBG_MUX': {
-        'addr': 0x30,
-        'reset': 0x0000,
-        'shadow': False,
-        'locked': False,
-        'fields': {
-            'sel': {'lsb': 0, 'width': 4, 'access': 'rw', 'reset': 0x0},
         },
     },
 }

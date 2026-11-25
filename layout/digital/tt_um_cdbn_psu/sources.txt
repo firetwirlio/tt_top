@@ -8,6 +8,5 @@ rtl/src/sar_if/sar_if.vhd
 rtl/src/spi_master/spi_master.vhd
 rtl/src/protect/protect.vhd
 rtl/src/gate_safety/gate_safety.vhd
-rtl/src/dbg_mux/dbg_mux.vhd
 rtl/src/core_top/core_top.vhd
 rtl/src/tt_um_cdbn_psu/tt_um_cdbn_psu.vhd

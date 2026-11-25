@@ -22,7 +22,7 @@
 |  |  |  | [13:4] | integer | RW | 0x0 | Integer duty in clk counts |
 | 0x0B | DEADTIME | shadow, locked | [4:0] | rise | RW | 0x5 | Rising-edge dead time in clk (20 ns steps) (TBD: Reset 5 (100 ns) proposed) |
 |  |  |  | [9:5] | fall | RW | 0x5 | Falling-edge dead time in clk (20 ns steps) (TBD: Reset 5 (100 ns) proposed) |
-| 0x0D | WDOG_MAX | locked | [11:4] | max_on | RW | 0xFF | Max gate high time = WDOG_MAX[11:4]*16 + 15 clk; write the 12-bit clk count, bits 3:0 read 0 (D-20261125-area-cuts-round3) |
+| 0x0D | WDOG_MAX | locked | [11:4] | max_on | RW | 0x10 | Max gate high time = WDOG_MAX[11:4]*16 + 15 clk; write the 12-bit clk count, bits 3:0 read 0 (D-20261125-area-cuts-round3). Reset 0x10 = 271 clk = 5.4 us, just over one 250-clk period (D-20261125-wdog-reset) |
 | 0x19 | OVP_LIM |  | [11:4] | code | RW | 0xFF | Vout limit, bits 11:4 of the 12-bit EXT_V code; trips above code[11:4]*16 + 15 (bits 3:0 read 0) |
 | 0x1A | UVP_LIM |  | [11:4] | code | RW | 0x0 | Vout floor, bits 11:4 of the 12-bit EXT_V code; trips below code[11:4]*16 (bits 3:0 read 0) |
 | 0x1B | OCP_LIM |  | [11:4] | code | RW | 0xFF | Iout limit, bits 11:4 of the 12-bit EXT_I code; trips above code[11:4]*16 + 15 (bits 3:0 read 0) |

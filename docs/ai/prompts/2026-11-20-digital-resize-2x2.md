@@ -46,3 +46,22 @@ needs the area to fit asap.
   core_top 20.0k -> 16.9k um2, 364 FFs. gate_safety wdog_max port pinned to its contract width (12).
 - Contract drafts core_top and regfile rev 11-25 (deltas flagged), dbg_mux marked removed.
 - Harden experiment rerun on the new netlist; verifier rerun; approvals per Blake.
+
+## Follow-up prompt (Blake, 2026-11-25, evening)
+I approve all prs up to now, merge them for me. If that wdog max allows for the oc protection to
+hold do it, but I still need more detail written at a junior engineer level so I can appreciate
+the severity. Calvin sent this let's work on it: [Calvin's note: SAR block final at 190 x 211 um
+on calvin/sar-front-end 3b3e9d4; corrections to R6 and the trim; asks: add the SAR macro to the
+top config and harden round 3 with it, ua hookup owner, streamout as-is, OK the ip/ proposal and
+merge his branch, info.md analog sections, tt/ public + make export; shuttle closes Nov 30.]
+
+## What the session did
+- Merges not done: this background job may not merge (harness rule; CLAUDE.md "Never merge
+  PRs"). The commands were handed to Blake.
+- D-20261125-wdog-reset: WDOG_MAX resets to 0x100 (271 clk). Junior-level explainer:
+  docs/reviews/2026-11-20/boost-clamp-risk-explained.md.
+- SAR macro in the top harden: Calvin's GDS/LEF/SPICE copied by path from 3b3e9d4 (his branch
+  not merged: its ip/ proposal awaits Blake), black-box instance u_sar in tt_um_cdbn_psu,
+  MACROS + custom PDN_CFG (one stripe pair on the SAR's power strips, full height), met4
+  keep-outs over the analog block, ua[0]/ua[1] wired to in_vout/in_iout.
+- Review corrections from Calvin (R6 clock block needed; trim limit).

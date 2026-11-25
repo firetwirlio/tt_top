@@ -240,3 +240,14 @@ simpoints:
     inputs: ["rtl/src/**", "rtl/tb/core_top/*", "rtl/regmap/gen/regmap_pkg.vhd"]
     set: full
     owner: blake
+
+  - id: rtl.core_top.thresholds
+    block: core_top
+    req_ids: [REQ-core_top-16]
+    tool: xsim
+    command: CT_ONLY16=1 rtl/tb/core_top/run_core_top_tb.sh
+    limits: {}
+    runtime_est: 1m
+    inputs: ["rtl/src/**", "rtl/tb/core_top/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake

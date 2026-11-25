@@ -1,5 +1,7 @@
-// core_top contract testbench (docs/ai/contract-drafts/core_top.md rev 2026-11-20,
-// D-20261120-area-cuts-round2, firmware loop). Covers REQ-core_top-01..06, 08, 11, 12, 13, 14.
+// core_top contract testbench (docs/ai/contract-drafts/core_top.md rev 2026-11-25,
+// D-20261120-area-cuts-round2 firmware loop, D-20261125-area-cuts-round3 8-bit limits and fixed
+// debug pins). Covers REQ-core_top-01..06, 08, 11, 12, 13, 14, 16. With +only16 only the reset
+// checks and REQ-16 run (sim point rtl.core_top.thresholds).
 // REQ-core_top-15 (firmware-in-the-loop CV on the HIL plant) is not simulated here.
 // Written from the contracts (core_top and every block contract/draft it cites) and
 // rtl/regmap/regmap.yaml only; the DUT is a black box. Prints one
@@ -8,8 +10,9 @@
 //
 // Set-up
 //   - Two core_top instances, A and B, with identical stimulus, except that A also gets the
-//     removed-register writes of REQ-12 (and CTRL writes with removed bits set). B gets an idle SPI
-//     bus (CS_N high) for the same clks, or the same CTRL write without the removed bits. Every
+//     removed-register writes of REQ-12 (and CTRL, ADC_CFG, limit and WDOG_MAX writes with removed
+//     bits set). B gets an idle SPI bus (CS_N high) for the same clks, or the same write without
+//     the removed bits. Every
 //     output pin of A and B is compared for the whole run (REQ-12). uo[0] (spi_miso) is not
 //     compared while one of those differing frames is on the bus (MISO during a write frame is
 //     not specified by spi_slave).
@@ -26,9 +29,16 @@
 //   - Clock-sample convention: every DUT output is sampled at the falling clk edge; sample n is the
 //     one after rising edge n.
 //   - REQ-03: "the first clk after reset" = the sample after the first rising edge with rst_n = 1.
-//   - REQ-01 RAW_IN "within 3 clk": RAW_IN values are checked by SPI reads; the latency is checked
-//     on the debug groups 3 and 4 (the synchronized pins), allowing 3 clk + 1 clk for the
-//     registered dbg_mux (dbg_mux.md).
+//   - REQ-01 RAW_IN "within 3 clk": the pin changes 1 clk before the 8th rising SCLK edge of a
+//     RAW_IN read; spi_slave sees that edge only through its 2-FF synchronizer, so the read is at
+//     least 3 clk after the pin change and must return the new level.
+//   - REQ-01 debug pins: uio[1] = sar_clk and uio[2] = sar_done are compared at every time step;
+//     uio[3] sar_valid within 4 clk of a DONE rise (sar_if), uio[6] ext_valid within 4 clk of
+//     ext cs_n rising (spi_master), one pulse each; uio[4] sample_strobe 1 clk before each sar_clk
+//     fall; uio[5] period_end every PWM_PERIOD clk; uio[7] enabled = 1 while running, 0 after a
+//     fault. No added latency is assumed for uio[4..7] beyond the block outputs.
+//   - REQ-16 watchdog: "trips after more than M clk high" (M = WDOG_MAX[11:4]*16 + 15) with
+//     gate_safety REQ-09: a pulse that would be longer is cut after exactly M + 1 clk high.
 //   - REQ-08 leg rule (dpwm.md): period start = the sample in which counter c = 0. The bench locks
 //     onto the period from the first falling edge of Q2 or Q4 (a complementary switch can only fall
 //     at c = 0) and then predicts every later period start from PWM_PERIOD. Per period, per leg,
@@ -42,10 +52,10 @@
 //   - REQ-11 / REQ-14 "the 2nd consecutive over-limit pair": the end (ext cs_n rising) of the 2nd
 //     ext ADC frame carrying the over-limit code. "Within 3 periods" is checked on fault_n and
 //     Q1..Q4; STATUS and CTRL.enable are read over SPI right after.
-//   - REQ-13: the sample strobe is observed on debug group 1 (bit 5, 1 clk late through dbg_mux),
-//     so "sar_clk low 1 clk after the strobe" = sar_clk's first low sample equals the dbg sample
-//     showing the strobe. The strobe position in the period is checked against period_end on the
-//     same debug group (both are dpwm strobes: strobe at c = sample_point, period_end at c = P-1).
+//   - REQ-13: the sample strobe is observed on uio[4]; "sar_clk low 1 clk after the strobe" = the
+//     strobe sample is the one just before sar_clk's first low sample. The strobe position in the
+//     period is checked against period_end on uio[5] (both dpwm strobes: strobe at
+//     c = sample_point, period_end at c = P-1).
 `timescale 1ns / 1ps
 
 // ===================================================================== external ADC model
@@ -115,14 +125,16 @@ module tb_core_top;
                            A_PER = 7'h08, A_DBUCK = 7'h09, A_DBOOST = 7'h0A, A_DT = 7'h0B,
                            A_WDOG = 7'h0D, A_OVP = 7'h19, A_UVP = 7'h1A, A_OCP = 7'h1B,
                            A_ADC = 7'h1C, A_SARV = 7'h1F, A_EXTV = 7'h21, A_EXTI = 7'h22,
-                           A_RAW = 7'h24, A_DBG = 7'h30;
+                           A_RAW = 7'h24;
     localparam logic [15:0] KEY = 16'hA5C3;
     // Removed registers (REQ-core_top-12) and removed CTRL bits 1..4, 6..15
-    localparam int NRM = 19;
+    localparam int NRM = 20;
     localparam logic [6:0] RM [NRM] = '{
         7'h01, 7'h0C, 7'h10, 7'h11, 7'h12, 7'h13, 7'h14, 7'h15, 7'h16, 7'h17,
-        7'h18, 7'h1D, 7'h1E, 7'h20, 7'h23, 7'h28, 7'h29, 7'h2A, 7'h2B};
-    localparam logic [15:0] CTRL_RM = 16'hFFDE;
+        7'h18, 7'h1D, 7'h1E, 7'h20, 7'h23, 7'h28, 7'h29, 7'h2A, 7'h2B, 7'h30};
+    localparam logic [15:0] CTRL_RM = 16'hFFDE;   // CTRL bits 1..4, 6..15
+    localparam logic [15:0] ADC_RM  = 16'h8000;   // ADC_CFG bit 15 (11-25)
+    localparam logic [15:0] LIM_RM  = 16'h000F;   // WDOG_MAX / *_LIM bits 3:0 (11-25)
     localparam int H = 4;                 // SCLK half-period in clk (SCLK = clk/8)
     localparam int W = 8;                 // write-completion window after t24 (see header)
 
@@ -144,6 +156,14 @@ module tb_core_top;
     logic [7:0] uio_in = 8'h00;
     logic [11:0] code_v = 12'h700, code_i = 12'h300;
     logic [7:0]  sar_raw = 8'h00;
+    bit          pin_arm = 0;             // change pin pin_sig to pin_val before SCLK edge 8
+    int          pin_sig = 0;
+    logic        pin_val = 0;
+    task automatic set_pin(input int sg, input logic v);   // RAW_IN bit order
+        case (sg)
+            0: ext_cmp = v; 1: ocp_n = v; 2: hw_kill_n = v; default: test_mode = v;
+        endcase
+    endtask
 
     wire        miso_ext_a, miso_ext_b;
     wire [7:0]  ui_a = {test_mode, hw_kill_n, ext_cmp, ocp_n, miso_ext_a, mosi_a, cs_h, sclk_h};
@@ -248,6 +268,22 @@ module tb_core_top;
     always @(negedge clk) if (mon_on) begin
         sarch_n++;
         if (sar_ch_a !== 1'b0 || sar_ch_b !== 1'b0) sarch_viol++;
+    end
+
+    // ---------------------------------------------------------------- uio[1] / uio[2] mirrors
+    int  dpm_clk = 0, dpm_done = 0, dpm_n = 0;
+    always @(uio_out_a[1] or sar_clk_a) if (mon_on) begin
+        #1ps;
+        if (uio_out_a[1] !== sar_clk_a) begin dpm_clk++; detail("REQ-01 uio[1] differs from sar_clk"); end
+    end
+    always @(uio_out_a[2] or sar_done_a) if (mon_on) begin
+        #1ps;
+        if (uio_out_a[2] !== sar_done_a) begin dpm_done++; detail("REQ-01 uio[2] differs from sar_done"); end
+    end
+    always @(negedge clk) if (mon_on) begin
+        dpm_n++;
+        if (uio_out_a[1] !== sar_clk_a) dpm_clk++;
+        if (uio_out_a[2] !== sar_done_a) dpm_done++;
     end
 
     // ---------------------------------------------------------------- ext ADC frame ends (A)
@@ -400,18 +436,21 @@ module tb_core_top;
     bit     sm_en = 1;
     int     sm_len_err = 0, sm_pos_err = 0, sm_cnt_err = 0, sm_start_err = 0, sm_idle_err = 0;
     int     sm_pulses = 0, sm_pe = 0, sm_strobes = 0, sm_sp_err = 0;
-    logic   sm_pclk = 1'b1;
+    logic   sm_pclk = 1'b1, sm_pst = 1'b0;
     longint sm_fall = -1, sm_last_pe = -1, sm_last_st = -1;
-    int     sm_in_period = 0;
+    int     sm_in_period = 0, sm_pe_err = 0;
     always @(negedge clk) if (sm_on) begin
         if (sm_en) begin
             if (sar_start_a !== 1'b1) sm_start_err++;
             if (sm_pclk === 1'b1 && sar_clk_a === 1'b0) begin           // fall
                 sm_fall = cyc; sm_pulses++; sm_in_period++;
-                if (dbg[5] !== 1'b1) begin
+                if (sm_pst !== 1'b1) begin
                     sm_pos_err++;
                     detail("REQ-13 sar_clk fell without the sample strobe 1 clk before");
                 end
+            end else if (sm_pst === 1'b1) begin
+                sm_pos_err++;
+                detail("REQ-13 sample strobe without a sar_clk fall 1 clk later");
             end
             if (sm_pclk === 1'b0 && sar_clk_a === 1'b1 && sm_fall >= 0) begin   // rise
                 if (cyc - sm_fall != 16 + 2 * sm_div) begin
@@ -419,13 +458,9 @@ module tb_core_top;
                     detail($sformatf("REQ-13 sar_clk low %0d clk, expected %0d", cyc - sm_fall, 16 + 2 * sm_div));
                 end
             end
-            if (dbg[5] === 1'b1) begin
+            if (dbg[3] === 1'b1) begin
                 sm_strobes++;
                 sm_last_st = cyc;
-                if (!(sm_pclk === 1'b1 && sar_clk_a === 1'b0)) begin
-                    sm_pos_err++;
-                    detail("REQ-13 sample strobe without a sar_clk fall 1 clk later");
-                end
             end
         end else begin
             if (sar_start_a !== 1'b0) sm_start_err++;
@@ -433,6 +468,10 @@ module tb_core_top;
         end
         if (dbg[4] === 1'b1) begin                                   // period_end
             sm_pe++;
+            if (sm_last_pe >= 0 && cyc - sm_last_pe != sm_P) begin
+                sm_pe_err++;
+                detail($sformatf("REQ-01 period_end pulses %0d clk apart, PWM_PERIOD %0d", cyc - sm_last_pe, sm_P));
+            end
             if (sm_en && sm_last_pe >= 0) begin
                 if (sm_in_period != 1) begin
                     sm_cnt_err++;
@@ -447,8 +486,9 @@ module tb_core_top;
             sm_in_period = 0;
         end
         sm_pclk = sar_clk_a;
+        sm_pst = dbg[3];
     end else begin
-        sm_pclk = sar_clk_a; sm_fall = -1; sm_last_pe = -1; sm_last_st = -1; sm_in_period = 0;
+        sm_pclk = sar_clk_a; sm_pst = 1'b0; sm_fall = -1; sm_last_pe = -1; sm_last_st = -1; sm_in_period = 0;
     end
 
     // ---------------------------------------------------------------- bus / timing tasks
@@ -493,7 +533,12 @@ module tb_core_top;
         for (int k = 0; k < 24; k++) begin
             mosi_a = fa[23 - k];
             mosi_b = fb[23 - k];
-            wait_clk(H);
+            if (k == 7 && pin_arm) begin
+                wait_clk(H - 1);
+                set_pin(pin_sig, pin_val);
+                pin_arm = 0;
+                wait_clk(1);
+            end else wait_clk(H);
             if (k >= 8) rdata[23 - k] = uo_a[0];
             sclk_h = 1;
             if (k == 23) begin
@@ -517,12 +562,15 @@ module tb_core_top;
         spi_frame(0, a, d, d, 0, r, t);
         if ($test$plusargs("trace")) $display("tb: trace wr a=%h d=%h t24=%0d gc_b=%0d P=%0d", a, d, t, gc_b, cur.P);
     endtask
-    // CTRL write with removed bits set on A only
-    task automatic wr_ctrl_junk(input logic [15:0] d);
+    // Write with removed bits (mask m) set on A only; B gets the plain value
+    task automatic wr_junk(input logic [6:0] a, input logic [15:0] d, input logic [15:0] m);
         logic [15:0] r; longint t;
-        logic [15:0] j = 16'($urandom()) & CTRL_RM;
-        if (j == 0) j = 16'h0002;
-        spi_frame(0, A_CTRL, d | j, d, 0, r, t);
+        logic [15:0] j = 16'($urandom()) & m;
+        if (j == 0) j = m & ~(m - 16'h0001);   // lowest removed bit
+        spi_frame(0, a, d | j, d, 0, r, t);
+    endtask
+    task automatic wr_ctrl_junk(input logic [15:0] d);
+        wr_junk(A_CTRL, d, CTRL_RM);
     endtask
     // Removed-register write on A only (B: idle bus for the same clks)
     task automatic wr_removed(input logic [6:0] a, input logic [15:0] d);
@@ -660,7 +708,7 @@ module tb_core_top;
         cmp_on = 1;
         for (int k = 0; k < 6; k++) begin
             @(negedge clk);
-            if (uo_a !== 8'h60 || uio_out_a !== 8'h00) begin
+            if (uo_a !== 8'h60 || uio_out_a !== 8'h02) begin
                 e++; detail($sformatf("REQ-03 in reset: uo %h uio %h", uo_a, uio_out_a));
             end
             if (sar_clk_a !== 1'b1 || sar_start_a !== 1'b0 || sar_ch_a !== 1'b0) e2++;
@@ -669,12 +717,24 @@ module tb_core_top;
         @(posedge clk); #3;
         rst_n = 1;
         @(posedge clk); @(negedge clk);
-        if (uo_a !== 8'hE0 || uio_out_a !== 8'h00) begin
-            e++; detail($sformatf("REQ-03 first clk after reset: uo %h uio %h", uo_a, uio_out_a));
+        if (uo_a !== 8'hE0) begin
+            e++; detail($sformatf("REQ-03 first clk after reset: uo %h", uo_a));
         end
         check("REQ-core_top-03.reset_and_first_clk", e == 0, e);
         check("REQ-core_top-03.sar_pins_in_reset", e2 == 0, e2);
         @(posedge clk); #3;
+
+        // ============ REQ-16: reset values of the 8-bit limit and watchdog fields
+        begin
+            automatic int rv = 0;
+            automatic logic [6:0] ra [4] = '{A_OVP, A_UVP, A_OCP, A_WDOG};
+            automatic logic [15:0] rx [4] = '{16'h0FF0, 16'h0000, 16'h0FF0, 16'h0FF0};
+            foreach (ra[i]) begin
+                rd(ra[i], d);
+                if (d !== rx[i]) begin rv++; detail($sformatf("REQ-16 0x%02h reads 0x%04h after reset, expected 0x%04h", ra[i], d, rx[i])); end
+            end
+            check("REQ-core_top-16.reset_values", rv == 0, rv);
+        end
 
         // ============ REQ-01: SPI register read / write through the pins
         e = 0;
@@ -683,14 +743,15 @@ module tb_core_top;
         for (int k = 0; k < 6; k++) begin
             automatic logic [15:0] v = 16'($urandom()) & 16'h0FFF;
             wr(A_UVP, v); rd(A_UVP, d);
-            if (d !== v) begin e++; detail($sformatf("REQ-01 UVP_LIM read 0x%04h, wrote 0x%04h", d, v)); end
+            if (d !== (v & 16'h0FF0)) begin e++; detail($sformatf("REQ-01 UVP_LIM read 0x%04h, wrote 0x%04h", d, v)); end
+            wr(A_DT, v & 16'h03FF); rd(A_DT, d);
+            if (d !== (v & 16'h03FF)) begin e++; detail($sformatf("REQ-01 DEADTIME read 0x%04h, wrote 0x%04h", d, v & 16'h03FF)); end
         end
         wr(A_UVP, 16'h0000);
-        rd(A_DBG, d);
-        if (d !== 16'h0000) e++;
         check("REQ-core_top-01.spi_read_write", e == 0, e);
         configure();
 
+        if (!$test$plusargs("only16")) begin
         // ============ REQ-01 / REQ-06: ext ADC frame through the pins; EXT_V / EXT_I views
         e = 0;
         for (int k = 0; k < 12; k++) begin
@@ -796,6 +857,8 @@ module tb_core_top;
                 if (k % 4 == 1) wr_removed(RM[$urandom_range(NRM - 1, 0)], 16'($urandom()));
                 wr_placed(A_DBOOST, {2'b00, 10'(cs[k].d2i), 4'(cs[k].d2f)});
                 if (k % 4 == 3) wr_ctrl_junk(16'h0021);
+                if (k % 4 == 2) wr_junk(A_OCP, 16'h0800, LIM_RM);
+                if (k % 4 == 0) wr_junk(A_ADC, 16'h407D, ADC_RM);
                 if (pchg && !pup) begin
                     wait_applied();
                     wr_placed(A_PER, 16'(cs[k].P));
@@ -832,28 +895,27 @@ module tb_core_top;
         check("core_top.tb_no_write_in_flight_at_period_start", gc_amb == 0, gc_amb);
         e2 = gc_err;   // later gate-checker errors are reported with the test that runs them
 
-        // ============ REQ-13: SAR pins (gates running, DBG_MUX = 1 shows the strobes)
-        wr(A_DBG, 16'h0001);
+        // ============ REQ-13: SAR pins (gates running; uio[4] / uio[5] show the strobes)
         begin
             automatic int sps [3] = '{125, 30, 200};
             automatic int divs [2] = '{0, 15};
             foreach (sps[i]) foreach (divs[j]) begin
                 sm_on = 0;
-                wr(A_ADC, {2'b11, 4'(divs[j]), 10'(sps[i])});
+                wr(A_ADC, {2'b01, 4'(divs[j]), 10'(sps[i])});
                 sm_div = divs[j]; sm_sp = sps[i]; sm_P = cur.P; sm_en = 1;
                 wait_clk(260);
                 sm_on = 1;
                 wait_clk(6 * 250);
                 sm_on = 0;
             end
-            // ch_en[0] = 0 (ch_en[1] = 1): sar_start = 0 and sar_clk stays 1
-            wr(A_ADC, {2'b10, 4'd0, 10'd125});
+            // ch_en = 0: sar_start = 0 and sar_clk stays 1
+            wr(A_ADC, {2'b00, 4'd0, 10'd125});
             sm_en = 0;
             wait_clk(60);
             sm_on = 1;
             wait_clk(5 * 250);
             sm_on = 0;
-            wr(A_ADC, {2'b11, 4'd0, 10'd125});   // reset value back
+            wr(A_ADC, {2'b01, 4'd0, 10'd125});   // reset value back
             sm_en = 1;
             wait_clk(60);
         end
@@ -866,110 +928,73 @@ module tb_core_top;
         check("REQ-core_top-13.pulses_seen", sm_pulses >= 30 && sm_pe >= 40, sm_pulses);
         check("REQ-core_top-13.gates_during_test", gc_err == e2, gc_err - e2);
 
-        // ============ REQ-01: debug groups (gates running)
+        // ============ REQ-01: fixed debug pins uio[7:1] (gates running). uio[1] = sar_clk and
+        // uio[2] = sar_done are compared for the whole run; uio[4] sample_strobe and uio[5]
+        // period_end in the REQ-13 monitor; here uio[3] sar_valid, uio[6] ext_valid, uio[7] enabled.
         begin
-            automatic int g_err [16];
-            automatic logic [6:0] pdbg;
-            automatic logic [7:0] puo;
-            automatic logic psc, pst;
-            automatic int pe_n, st_n2, sv_n, ev_n;
-            foreach (g_err[i]) g_err[i] = 0;
-            for (int g = 0; g < 16; g++) begin
-                wr(A_DBG, 16'(g));
-                wait_clk(4);
-                pe_n = 0; st_n2 = 0; sv_n = 0; ev_n = 0;
+            automatic int dp_sv = 0, dp_ev = 0, dp_en = 0, nsv = 0, nev = 0;
+            automatic longint done_rise = -1, cs_rise = -1, last_sv = -1, last_ev = -1;
+            automatic logic pdone = 1'b0, pcs = 1'b1;
+            for (int n = 0; n < 12 * 250; n++) begin
                 @(negedge clk);
-                puo = uo_a; psc = sar_clk_a; pst = sar_start_a;
-                for (int n = 0; n < 3 * 250; n++) begin
-                    @(negedge clk);
-                    case (g)
-                        0: if (dbg !== 7'h00) g_err[g]++;
-                        1: begin
-                            if (dbg[3:0] !== puo[4:1] || dbg[6] !== puo[7]) g_err[g]++;
-                            pe_n += dbg[4]; st_n2 += dbg[5];
-                        end
-                        2: begin
-                            if (dbg[0] !== psc || dbg[2] !== puo[6] || dbg[4] !== puo[5]
-                                || dbg[5] !== 1'b1 || dbg[6] !== pst) g_err[g]++;
-                            sv_n += dbg[1]; ev_n += dbg[3];
-                        end
-                        3: if (dbg[0] !== 1'b1 || dbg[1] !== 1'b1 || dbg[2] !== 1'b1 || dbg[3] !== 1'b1
-                               || dbg[4] !== 1'b0 || dbg[6:5] !== 2'b00) g_err[g]++;
-                        4: if (dbg !== 7'h00) g_err[g]++;
-                        5: if (dbg !== 7'((sar_raw ^ 8'h7F) >> 1)) g_err[g]++;
-                        6: if (dbg !== code_v[11:5]) g_err[g]++;
-                        7: if (dbg !== code_i[11:5]) g_err[g]++;
-                        default: if (dbg !== 7'h00) g_err[g]++;
-                    endcase
-                    puo = uo_a; psc = sar_clk_a; pst = sar_start_a;
+                if (pdone === 1'b0 && sar_done_a === 1'b1) begin
+                    if (done_rise >= 0 && last_sv < done_rise) begin dp_sv++; detail("REQ-01 uio[3]: no sar_valid after a SAR DONE rise"); end
+                    done_rise = cyc;
                 end
-                if (g == 1 && (pe_n != 3 || st_n2 != 3)) begin
-                    g_err[g]++; detail($sformatf("REQ-01 group 1: %0d period_end, %0d strobes in 3 periods", pe_n, st_n2));
+                if (dbg[2] === 1'b1) begin
+                    nsv++;
+                    if (done_rise < 0 || cyc - done_rise > 4 || last_sv >= done_rise) begin
+                        dp_sv++; detail($sformatf("REQ-01 uio[3]: sar_valid %0d clk after DONE rose", cyc - done_rise));
+                    end
+                    last_sv = cyc;
                 end
-                if (g == 2 && (sv_n != 3 || ev_n != 3)) begin
-                    g_err[g]++; detail($sformatf("REQ-01 group 2: %0d sar_valid, %0d ext_valid in 3 periods", sv_n, ev_n));
+                if (pcs === 1'b0 && uo_a[6] === 1'b1) begin
+                    if (cs_rise >= 0 && last_ev < cs_rise) begin dp_ev++; detail("REQ-01 uio[6]: no ext_valid after an ext frame"); end
+                    cs_rise = cyc;
                 end
-                if (g_err[g] != 0) detail($sformatf("REQ-01 debug group %0d: %0d errors", g, g_err[g]));
+                if (dbg[5] === 1'b1) begin
+                    nev++;
+                    if (cs_rise < 0 || cyc - cs_rise > 4 || last_ev >= cs_rise) begin
+                        dp_ev++; detail($sformatf("REQ-01 uio[6]: ext_valid %0d clk after cs_n rose", cyc - cs_rise));
+                    end
+                    last_ev = cyc;
+                end
+                if (dbg[6] !== 1'b1) dp_en++;
+                pdone = sar_done_a; pcs = uo_a[6];
             end
-            for (int g = 0; g < 8; g++) check($sformatf("REQ-core_top-01.debug_group_%0d", g), g_err[g] == 0, g_err[g]);
-            e = 0;
-            for (int g = 8; g < 16; g++) e += g_err[g];
-            check("REQ-core_top-01.debug_sel_8_to_15_zero", e == 0, e);
+            check("REQ-core_top-01.debug_uio3_sar_valid", dp_sv == 0 && nsv >= 10, nsv);
+            check("REQ-core_top-01.debug_uio4_sample_strobe", sm_pos_err == 0 && sm_strobes >= 30, sm_strobes);
+            check("REQ-core_top-01.debug_uio5_period_end", sm_pe_err == 0 && sm_pe >= 40, sm_pe);
+            check("REQ-core_top-01.debug_uio6_ext_valid", dp_ev == 0 && nev >= 10, nev);
+            check("REQ-core_top-01.debug_uio7_enabled_while_running", dp_en == 0, dp_en);
         end
-        // group 5/6/7 with other values; group 3 dither_en
+        // RAW_IN within 3 clk: the pin changes 1 clk before the 8th rising SCLK edge of the RAW_IN
+        // read frame; spi_slave sees that edge through its 2-FF synchronizer (REQ-spi_slave-01), so
+        // its rd_en (and the regfile's read) comes at least 3 clk after the pin change.
         begin
-            automatic int e5 = 0;
-            for (int k = 0; k < 6; k++) begin
-                sar_raw = 8'($urandom()); code_v = 12'($urandom()) & 12'h7FF; code_i = 12'($urandom()) & 12'h7FF;
-                wait_clk(3 * 250);
-                wr(A_DBG, 16'h0005); wait_clk(3); if (dbg !== 7'((sar_raw ^ 8'h7F) >> 1)) e5++;
-                wr(A_DBG, 16'h0006); wait_clk(3); if (dbg !== code_v[11:5]) e5++;
-                wr(A_DBG, 16'h0007); wait_clk(3); if (dbg !== code_i[11:5]) e5++;
-            end
-            code_v = 12'h700; code_i = 12'h300;
-            check("REQ-core_top-01.debug_groups_5_6_7_values", e5 == 0, e5);
-        end
-        // synchronized pins on groups 3 and 4: latency <= 3 clk + 1 clk (dbg_mux register)
-        begin
-            automatic int lat_err = 0, maxlat = 0;
+            automatic int lat_err = 0;
+            stop_run();
             for (int k = 0; k < 16; k++) begin
-                automatic int g = (k % 4 < 2) ? 3 : 4;
-                automatic int b;
-                automatic logic v;
-                stop_run();
-                wr(A_DBG, 16'(g));
-                wait_clk(4);
-                case (k % 4)
-                    0: begin b = 0; v = 0; end   // ocp_n -> group 3 bit 0
-                    1: begin b = 1; v = 0; end   // hw_kill_n -> group 3 bit 1
-                    2: begin b = 5; v = 1; end   // test_mode -> group 4 bit 5
-                    default: begin b = 6; v = 1; end   // ext_cmp -> group 4 bit 6
-                endcase
-                @(negedge clk); #($urandom_range(9, 1) * 1ns);
-                case (k % 4)
-                    0: ocp_n = v; 1: hw_kill_n = v; 2: test_mode = v; default: ext_cmp = v;
-                endcase
-                begin
-                    automatic int n = 0;
-                    while (dbg[b] !== v && n < 10) begin @(posedge clk); #1; n++; end
-                    if (n > 4) begin lat_err++; detail($sformatf("REQ-01 pin to debug group %0d bit %0d: %0d clk", g, b, n)); end
-                    if (n > maxlat) maxlat = n;
-                end
-                #2;
-                ocp_n = 1; hw_kill_n = 1; test_mode = 0; ext_cmp = 0;
-                wait_clk(6);
-                recover();
-                enable_run(16'h0020);
+                automatic int sg = k % 4;
+                automatic logic v = ((k / 4) % 2) ? 1'b1 : 1'b0;
+                set_pin(sg, ~v);
+                wait_clk(10);
+                pin_sig = sg; pin_val = v; pin_arm = 1;
+                rd(A_RAW, d);
+                if (d[sg] !== v) begin lat_err++; detail($sformatf("REQ-01 RAW_IN bit %0d = %b, pin set to %b 3 clk before the read", sg, d[sg], v)); end
             end
-            check("REQ-core_top-01.raw_pins_sync_latency", lat_err == 0, maxlat);
+            ocp_n = 1; hw_kill_n = 1; test_mode = 0; ext_cmp = 0;
+            wait_clk(6);
+            recover();
+            check("REQ-core_top-01.raw_in_within_3_clk", lat_err == 0, lat_err);
+            enable_run(16'h0020);
         end
 
-        // ============ REQ-05: fault matrix (DBG_MUX = 4 shows the fault flags)
+        // ============ REQ-05: fault matrix (uio[7] shows enabled)
         begin
             automatic int st_err = 0, fn_err = 0, en_err = 0, dbg_err = 0, clr_err = 0, gz0;
             automatic string src [6] = '{"kill", "pin_ocp", "wdog", "dig_ocp", "ovp", "uvp"};
             automatic int bitn [6] = '{4, 0, 3, 0, 1, 2};
-            wr(A_DBG, 16'h0004);
             foreach (src[s]) begin
                 automatic int guard = 0;
                 if (s == 5) begin wr(A_UVP, 16'h0400); end
@@ -993,7 +1018,7 @@ module tb_core_top;
                 if (gz_err != gz0) detail($sformatf("REQ-05 %s: gates not held low", src[s]));
                 rd_status(d);
                 if (d[bitn[s]] !== 1'b1) begin st_err++; detail($sformatf("REQ-05 %s: STATUS 0x%04h", src[s], d)); end
-                if (dbg[4:0] !== d[4:0]) begin dbg_err++; detail($sformatf("REQ-01 group 4 %b vs STATUS %b", dbg[4:0], d[4:0])); end
+                if (dbg[6] !== 1'b0) begin dbg_err++; detail($sformatf("REQ-01 uio[7] enabled = %b after the %s fault", dbg[6], src[s])); end
                 rd(A_CTRL, d);
                 if (d[0] !== 1'b0) begin en_err++; detail($sformatf("REQ-05 %s: CTRL.enable still 1", src[s])); end
                 if (fault_n !== 1'b0) fn_err++;
@@ -1010,7 +1035,7 @@ module tb_core_top;
             check("REQ-core_top-05.fault_n_low", fn_err == 0, fn_err);
             check("REQ-core_top-05.enable_cleared", en_err == 0, en_err);
             check("REQ-core_top-05.clear_after_cause_gone", clr_err == 0 && rec_err == 0, clr_err + rec_err);
-            check("REQ-core_top-01.debug_group_4_faults", dbg_err == 0, dbg_err);
+            check("REQ-core_top-01.debug_uio7_enabled_after_fault", dbg_err == 0, dbg_err);
         end
         // pin OCP + digital OCP share STATUS.fault_ocp; one W1C clears both once both causes are gone
         begin
@@ -1052,7 +1077,6 @@ module tb_core_top;
                 automatic bit ovp = s % 2;
                 automatic longint r2, tf;
                 automatic int guard = 0;
-                wr(A_DBG, 16'h0003);
                 enable_run(16'h0020);
                 wait_periods(2);
                 // one over-limit pair alone: no trip
@@ -1064,7 +1088,8 @@ module tb_core_top;
                 if (fault_n !== 1'b1) begin one++; detail("REQ-11 single over-limit pair tripped"); end
                 // two consecutive pairs
                 gc_on = 0;                              // the trip ends the leg rule
-                if (ovp) code_v = 12'h801 + 12'($urandom_range(2046, 0)); else code_i = 12'h801 + 12'($urandom_range(2046, 0));
+                // above the 8-bit limit 0x80 -> threshold 0x80F (REQ-16)
+                if (ovp) code_v = 12'h810 + 12'($urandom_range(2031, 0)); else code_i = 12'h810 + 12'($urandom_range(2031, 0));
                 next_frame_end(c0);                     // pair 1 ends
                 if (fault_n !== 1'b1) begin early++; detail("REQ-11 trip before the 2nd pair"); end
                 next_frame_end(r2);                     // pair 2 ends
@@ -1082,13 +1107,12 @@ module tb_core_top;
                 if (tf >= 0 && tf - r2 > maxd) maxd = tf - r2;
                 gc_on = 0;
                 gz_on = 1;
-                if (dbg[4] !== 1'b1) begin dbg3++; detail("REQ-01 group 3 fault_out not 1 after the trip"); end
+                if (dbg[6] !== 1'b0) begin dbg3++; detail("REQ-01 uio[7] enabled still 1 after the trip"); end
                 rd_status(d);
                 if (d[ovp ? 1 : 0] !== 1'b1) begin st_e++; detail($sformatf("REQ-11 STATUS 0x%04h", d)); end
                 rd(A_CTRL, d);
                 if (d[0] !== 1'b0) en_e++;
                 recover();
-                if (dbg[4] !== 1'b0) begin dbg3++; detail("REQ-01 group 3 fault_out still 1 after the clear"); end
                 gz_on = 0;
             end
             check("REQ-core_top-11.trip_within_3_periods", lim_err == 0, maxd);
@@ -1096,7 +1120,7 @@ module tb_core_top;
             check("REQ-core_top-11.status_set", st_e == 0, st_e);
             check("REQ-core_top-11.enable_cleared", en_e == 0, en_e);
             check("REQ-core_top-11.single_pair_no_trip", one == 0, one);
-            check("REQ-core_top-01.debug_group_3_fault_out", dbg3 == 0, dbg3);
+            check("REQ-core_top-01.debug_uio7_enabled_after_trip", dbg3 == 0, dbg3);
         end
 
         // ============ REQ-14: UVP arming
@@ -1210,20 +1234,169 @@ module tb_core_top;
                 wr_ctrl_junk(16'h0020);
                 rd(A_CTRL, d);
                 if ((d & CTRL_RM) !== 16'h0000) begin rd_err++; detail($sformatf("REQ-12 CTRL read 0x%04h", d)); end
+                wr_junk(A_ADC, 16'h407D, ADC_RM);
+                rd(A_ADC, d);
+                if (d !== 16'h407D) begin rd_err++; detail($sformatf("REQ-12 ADC_CFG read 0x%04h", d)); end
+                begin
+                    automatic logic [6:0] la [4] = '{A_OVP, A_UVP, A_OCP, A_WDOG};
+                    automatic logic [15:0] lv [4] = '{16'h0800, 16'h0000, 16'h0800, 16'h0FF0};
+                    foreach (la[i]) begin
+                        wr_junk(la[i], lv[i], LIM_RM);
+                        rd(la[i], d);
+                        if (d !== lv[i]) begin rd_err++; detail($sformatf("REQ-12 0x%02h read 0x%04h", la[i], d)); end
+                    end
+                end
             end
             // and while running
             enable_run(16'h0020);
             for (int r = 0; r < 10; r++) begin
                 wr_removed(RM[$urandom_range(NRM - 1, 0)], 16'($urandom()));
                 wr_ctrl_junk(16'h0021);
+                wr_junk(A_ADC, 16'h407D, ADC_RM);
+                wr_junk(A_OVP, 16'h0800, LIM_RM);
+                wr_junk(A_OCP, 16'h0800, LIM_RM);
+                wr_junk(A_UVP, 16'h0000, LIM_RM);
+                wr(A_LOCK, KEY); wr_junk(A_WDOG, 16'h0FF0, LIM_RM);
             end
             wait_periods(3);
             stop_run();
             check("REQ-core_top-12.removed_read_0", rd_err == 0, rd_err);
         end
 
+        end   // !only16
+
+        // ============ REQ-16: 8-bit thresholds (OVP/OCP above code[11:4]*16+15, UVP below
+        // code[11:4]*16, watchdog after more than WDOG_MAX[11:4]*16+15 clk high)
+        begin
+            automatic int th_err = 0, th_n = 0, wd_err = 0, wd_n = 0, w4_err = 0, g0 = gc_err;
+            automatic int kinds [15] = '{0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2};
+            automatic logic [7:0] lims [15];
+            lims = '{8'h00, 8'h80, 8'hFE, 8'hFF, 8'($urandom()), 8'h00, 8'h80, 8'hFE, 8'hFF,
+                     8'($urandom()), 8'h00, 8'h01, 8'h80, 8'hFF, 8'($urandom())};
+            foreach (kinds[i]) begin
+                automatic int kd = kinds[i];
+                automatic int T = (kd < 2) ? int'(lims[i]) * 16 + 15 : int'(lims[i]) * 16;
+                automatic logic [6:0] A = (kd == 0) ? A_OVP : (kd == 1) ? A_OCP : A_UVP;
+                automatic int nt [2];
+                automatic int tv;
+                automatic int sb = (kd == 0) ? 1 : (kd == 1) ? 0 : 2;
+                automatic logic [15:0] rb;
+                automatic string nm = (kd == 0) ? "OVP" : (kd == 1) ? "OCP" : "UVP";
+                if (kd < 2) begin nt = '{T - 1, T}; tv = (T + 1 <= 4095) ? T + 1 : -1; end
+                else        begin nt = '{T + 1, T}; tv = (T - 1 >= 0) ? T - 1 : -1; end
+                // baseline: no limit can trip; the tested channel at a harmless code
+                wr(A_OVP, 16'h0FFF); wr(A_OCP, 16'h0FFF); wr(A_UVP, 16'h0000);
+                code_v = (kd == 2) ? 12'hFFF : 12'h000;
+                code_i = 12'h000;
+                enable_run(16'h0020);
+                gc_on = 0;
+                wr(A, {4'h0, lims[i], 4'($urandom())});
+                rd(A, rb);
+                if (rb !== {4'h0, lims[i], 4'h0}) begin th_err++; detail($sformatf("REQ-16 %s_LIM read 0x%04h", nm, rb)); end
+                foreach (nt[j]) if (nt[j] >= 0 && nt[j] <= 4095) begin
+                    next_frame_end(c0);
+                    if (kd == 1) code_i = 12'(nt[j]); else code_v = 12'(nt[j]);
+                    repeat (4) next_frame_end(c0);
+                    th_n++;
+                    if (fault_n !== 1'b1) begin th_err++; detail($sformatf("REQ-16 %s limit %02h: code %0d tripped (threshold %0d)", nm, lims[i], nt[j], T)); end
+                end
+                if (tv >= 0) begin
+                    automatic int guard = 0;
+                    next_frame_end(c0);
+                    if (kd == 1) code_i = 12'(tv); else code_v = 12'(tv);
+                    next_frame_end(c0); next_frame_end(c1);
+                    while (fault_n !== 1'b0 && guard < 3 * cur.P) begin wait_clk(1); guard++; end
+                    th_n++;
+                    rd_status(d);
+                    if (fault_n !== 1'b0 || d[sb] !== 1'b1) begin
+                        th_err++; detail($sformatf("REQ-16 %s limit %02h: code %0d did not trip (threshold %0d), STATUS 0x%04h", nm, lims[i], tv, T, d));
+                    end
+                end
+                code_v = 12'h700; code_i = 12'h300;
+                wr(A_OVP, 16'h0800); wr(A_OCP, 16'h0800); wr(A_UVP, 16'h0000);
+                recover();
+            end
+            check("REQ-core_top-16.limit_thresholds", th_err == 0, th_n);
+            // watchdog on Q1 (buck) and Q3 (boost): high M-1 and M clk: no trip; a longer pulse is
+            // cut after exactly M+1 clk high with fault_wdog. M = W*16 + 15. P = 250, dt 5/5.
+            begin
+                automatic logic [7:0] ws [3] = '{8'h00, 8'h0A, 8'h0D};
+                foreach (ws[i]) for (int lg = 0; lg < 2; lg++) begin
+                    automatic int M = int'(ws[i]) * 16 + 15;
+                    automatic logic [6:0] AL = lg ? A_DBOOST : A_DBUCK;
+                    enable_run(16'h0020);
+                    wr_placed(A_DBUCK, {2'b00, 10'd10, 4'h0});
+                    wr_placed(A_DBOOST, {2'b00, 10'd10, 4'h0});
+                    wait_applied();
+                    wr(A_LOCK, KEY); wr(A_WDOG, {4'h0, ws[i], 4'($urandom())});
+                    for (int dd = -1; dd <= 0; dd++) begin
+                        wr_placed(AL, {2'b00, 10'(M + dd + cur.dtr), 4'h0});
+                        wait_applied();
+                        wait_periods(3);
+                        wd_n++;
+                        if (fault_n !== 1'b1) begin wd_err++; detail($sformatf("REQ-16 watchdog %02h: Q%0d high %0d clk tripped (limit %0d)", ws[i], lg ? 3 : 1, M + dd, M)); end
+                    end
+                    gc_on = 0;
+                    begin
+                        automatic int run = 0, last = -1, guard = 0, gb = lg ? 2 : 0;
+                        wr(AL, {2'b00, 10'(M + cur.dtr + 20), 4'h0});
+                        while (guard < 4 * 250) begin
+                            @(negedge clk);
+                            guard++;
+                            if (gates[gb] === 1'b1) run++;
+                            else begin if (run > 0) last = run; run = 0; end
+                            if (fault_n === 1'b0) begin if (run > 0) last = run; break; end
+                        end
+                        @(posedge clk); #3;
+                        wd_n++;
+                        rd_status(d);
+                        if (fault_n !== 1'b0 || d[3] !== 1'b1 || last != M + 1) begin
+                            wd_err++;
+                            detail($sformatf("REQ-16 watchdog %02h: Q%0d fault_n=%b STATUS 0x%04h, pulse cut after %0d clk (expected %0d)",
+                                             ws[i], lg ? 3 : 1, fault_n, d, last, M + 1));
+                        end
+                    end
+                    wr(A_DBUCK, {2'b00, 10'd125, 4'h0});
+                    wr(A_DBOOST, {2'b00, 10'd60, 4'h0});
+                    recover();
+                end
+            end
+            check("REQ-core_top-16.watchdog_threshold", wd_err == 0, wd_n);
+            // reset value 0xFF0: 4095 clk. P = 1023, dt 0: Q1 on for 4 whole periods then dz clk.
+            for (int dz = 3; dz <= 4; dz++) begin
+                automatic longint b1, t24;
+                automatic int guard = 0;
+                enable_run(16'h0020);
+                wr(A_LOCK, KEY); wr(A_WDOG, 16'h0FFF);
+                wr_placed(A_DBOOST, {2'b00, 10'd10, 4'h0});
+                wr_placed(A_PER, 16'd1023);
+                wait_applied();
+                wr(A_LOCK, KEY); wr_placed(A_DT, 16'h0000);
+                wait_applied();
+                wr_placed(A_DBUCK, {2'b00, 10'd1023, 4'h0});
+                while (cur.d1i != 1023 && guard < 3000) begin wait_clk(1); guard++; end
+                b1 = gc_b;                        // first whole on-period starts here
+                t24 = b1 + 3 * 1023 + 500;        // applies at b1 + 4*1023
+                wait_until(t24 - 47 * H);
+                if (dz == 4) gc_on = 0;
+                wr(A_DBUCK, {2'b00, 10'(dz), 4'h0});
+                wait_clk(2 * 1023);
+                rd_status(d);
+                if (dz == 3 && (fault_n !== 1'b1 || d[3] !== 1'b0)) begin w4_err++; detail("REQ-16 watchdog 0xFF0: 4095 clk high tripped"); end
+                if (dz == 4 && (fault_n !== 1'b0 || d[3] !== 1'b1)) begin w4_err++; detail("REQ-16 watchdog 0xFF0: 4096 clk high did not trip"); end
+                stop_run();
+                wr(A_CTRL, 16'h0020);
+                wr(A_PER, 16'd250); wr(A_DT, {6'h0, 5'd5, 5'd5});
+                wr(A_DBUCK, {2'b00, 10'd125, 4'h0}); wr(A_DBOOST, {2'b00, 10'd60, 4'h0});
+                recover();
+            end
+            check("REQ-core_top-16.watchdog_reset_value_4095", w4_err == 0, w4_err);
+            check("REQ-core_top-16.gates_during_test", gc_err == g0, gc_err - g0);
+        end
+
         // ============ whole-run results
         wait_clk(20);
+        if (!$test$plusargs("only16")) begin
         check("REQ-core_top-02.uio_oe_always_ff", oe_viol == 0, oe_viol);
         check("REQ-core_top-02.samples", oe_n > 100000, oe_n);
         check("REQ-core_top-04.no_gate_while_off_any_time", comb_viol == 0, comb_viol);
@@ -1236,6 +1409,13 @@ module tb_core_top;
         check("REQ-core_top-08.leg_rule_whole_run", gc_err == 0, gc_err);
         check("REQ-core_top-05.gates_held_low_after_faults", gz_err == 0, gz_err);
         check("core_top.recover_status_clear", rec_err == 0, rec_err);
+        check("REQ-core_top-01.debug_uio1_sar_clk", dpm_clk == 0 && dpm_n > 100000, dpm_clk);
+        check("REQ-core_top-01.debug_uio2_sar_done", dpm_done == 0, dpm_done);
+        end else begin
+        check("REQ-core_top-04.no_leg_overlap", ovl_viol == 0, ovl_viol);
+        check("REQ-core_top-12.pins_equal_without_removed_writes", ndiff == 0, ndiff);
+        check("core_top.recover_status_clear", rec_err == 0, rec_err);
+        end
         $display("tb: ext ADC frames A=%0d B=%0d, SAR conversions A=%0d B=%0d, gate periods %0d",
                  adc_a.frames, adc_b.frames, sar_a.convs, sar_b.convs, gc_periods);
         $display("tb: done, %0d failing checks", fails);

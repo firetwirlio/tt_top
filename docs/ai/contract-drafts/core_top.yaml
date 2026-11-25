@@ -25,7 +25,7 @@ interface:
     - {name: uio_out, dir: out, width: 8}
     - {name: uio_oe, dir: out, width: 8, desc: constant 0xFF}
     - {name: sar_clk, dir: out, width: 1, desc: "core_top only; SAR CKS, idle high, one T_LOW low pulse per period"}
-    - {name: sar_start, dir: out, width: 1, desc: "core_top only; SAR ENABLE level = ADC_CFG.ch_en[0]"}
+    - {name: sar_start, dir: out, width: 1, desc: "core_top only; SAR ENABLE level = ADC_CFG.ch_en"}
     - {name: sar_ch, dir: out, width: 1, desc: "core_top only; constant 0"}
     - {name: sar_done, dir: in, width: 1, desc: "core_top only; async"}
     - {name: sar_data, dir: in, width: 8, desc: "core_top only; async"}

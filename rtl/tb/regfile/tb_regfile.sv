@@ -82,7 +82,7 @@ module tb_regfile;
     };
     localparam logic [15:0] R_RESET [NREG] = '{
         16'h2601, 16'h0020, 16'h0000, 16'h0000, 16'h00FA, 16'h0000, 16'h0000, 16'h00A5,
-        16'h0FF0, 16'h0FF0, 16'h0000, 16'h0FF0, 16'h407D, 16'h0000, 16'h0000, 16'h0000,
+        16'h0100, 16'h0FF0, 16'h0000, 16'h0FF0, 16'h407D, 16'h0000, 16'h0000, 16'h0000,
         16'h0000
     };
     localparam logic [15:0] R_RW [NREG] = '{

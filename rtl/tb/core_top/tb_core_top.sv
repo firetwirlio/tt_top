@@ -37,6 +37,7 @@
 //     ext cs_n rising (spi_master), one pulse each; uio[4] sample_strobe 1 clk before each sar_clk
 //     fall; uio[5] period_end every PWM_PERIOD clk; uio[7] enabled = 1 while running, 0 after a
 //     fault. No added latency is assumed for uio[4..7] beyond the block outputs.
+//   - REQ-16 watchdog reset value 0x0100 = 271 clk (D-20261125-wdog-reset).
 //   - REQ-16 watchdog: "trips after more than M clk high" (M = WDOG_MAX[11:4]*16 + 15) with
 //     gate_safety REQ-09: a pulse that would be longer is cut after exactly M + 1 clk high.
 //   - REQ-08 leg rule (dpwm.md): period start = the sample in which counter c = 0. The bench locks
@@ -728,7 +729,7 @@ module tb_core_top;
         begin
             automatic int rv = 0;
             automatic logic [6:0] ra [4] = '{A_OVP, A_UVP, A_OCP, A_WDOG};
-            automatic logic [15:0] rx [4] = '{16'h0FF0, 16'h0000, 16'h0FF0, 16'h0FF0};
+            automatic logic [15:0] rx [4] = '{16'h0FF0, 16'h0000, 16'h0FF0, 16'h0100};   // WDOG_MAX: D-20261125-wdog-reset
             foreach (ra[i]) begin
                 rd(ra[i], d);
                 if (d !== rx[i]) begin rv++; detail($sformatf("REQ-16 0x%02h reads 0x%04h after reset, expected 0x%04h", ra[i], d, rx[i])); end
@@ -1362,35 +1363,55 @@ module tb_core_top;
                 end
             end
             check("REQ-core_top-16.watchdog_threshold", wd_err == 0, wd_n);
-            // reset value 0xFF0: 4095 clk. P = 1023, dt 0: Q1 on for 4 whole periods then dz clk.
-            for (int dz = 3; dz <= 4; dz++) begin
-                automatic longint b1, t24;
-                automatic int guard = 0;
+            // reset value WDOG_MAX = 0x0100: 271 clk (D-20261125-wdog-reset). After a chip reset,
+            // with WDOG_MAX not written: Q1 high 270 and 271 clk does not trip; a pulse of exactly
+            // 272 clk trips; a longer pulse is cut after 272 clk. PWM_PERIOD 300, dt 5/5.
+            for (int tc = 0; tc < 3; tc++) begin
+                automatic int M = 271;
+                do_reset();
+                configure();
+                rd(A_WDOG, d);
+                if (d !== 16'h0100) begin w4_err++; detail($sformatf("REQ-16 WDOG_MAX reads 0x%04h after reset, expected 0x0100", d)); end
+                wr(A_DBOOST, {2'b00, 10'd10, 4'h0});
+                wr(A_PER, 16'd300);
                 enable_run(16'h0020);
-                wr(A_LOCK, KEY); wr(A_WDOG, 16'h0FFF);
-                wr_placed(A_DBOOST, {2'b00, 10'd10, 4'h0});
-                wr_placed(A_PER, 16'd1023);
-                wait_applied();
-                wr(A_LOCK, KEY); wr_placed(A_DT, 16'h0000);
-                wait_applied();
-                wr_placed(A_DBUCK, {2'b00, 10'd1023, 4'h0});
-                while (cur.d1i != 1023 && guard < 3000) begin wait_clk(1); guard++; end
-                b1 = gc_b;                        // first whole on-period starts here
-                t24 = b1 + 3 * 1023 + 500;        // applies at b1 + 4*1023
-                wait_until(t24 - 47 * H);
-                if (dz == 4) gc_on = 0;
-                wr(A_DBUCK, {2'b00, 10'(dz), 4'h0});
-                wait_clk(2 * 1023);
-                rd_status(d);
-                if (dz == 3 && (fault_n !== 1'b1 || d[3] !== 1'b0)) begin w4_err++; detail("REQ-16 watchdog 0xFF0: 4095 clk high tripped"); end
-                if (dz == 4 && (fault_n !== 1'b0 || d[3] !== 1'b1)) begin w4_err++; detail("REQ-16 watchdog 0xFF0: 4096 clk high did not trip"); end
+                if (tc == 0) begin
+                    for (int dd = -1; dd <= 0; dd++) begin
+                        wr_placed(A_DBUCK, {2'b00, 10'(M + dd + cur.dtr), 4'h0});
+                        wait_applied();
+                        wait_periods(3);
+                        rd_status(d);
+                        if (fault_n !== 1'b1 || d[3] !== 1'b0) begin
+                            w4_err++; detail($sformatf("REQ-16 watchdog at reset: Q1 high %0d clk tripped (limit 271)", M + dd));
+                        end
+                    end
+                end else begin
+                    automatic int run = 0, last = -1, guard = 0;
+                    automatic int dlen = (tc == 1) ? M + 1 : M + 20;     // exactly 272, or longer
+                    gc_on = 0;
+                    wr(A_DBUCK, {2'b00, 10'(dlen + cur.dtr), 4'h0});
+                    while (guard < 4 * 300) begin
+                        @(negedge clk);
+                        guard++;
+                        if (gates[0] === 1'b1) run++;
+                        else begin if (run > 0) last = run; run = 0; end
+                        if (fault_n === 1'b0) begin if (run > 0) last = run; break; end
+                    end
+                    @(posedge clk); #3;
+                    rd_status(d);
+                    if (fault_n !== 1'b0 || d[3] !== 1'b1 || last != M + 1) begin
+                        w4_err++;
+                        detail($sformatf("REQ-16 watchdog at reset: Q1 pulse of %0d clk: fault_n=%b STATUS 0x%04h, high for %0d clk (expected trip at %0d)",
+                                         dlen, fault_n, d, last, M + 1));
+                    end
+                end
                 stop_run();
                 wr(A_CTRL, 16'h0020);
-                wr(A_PER, 16'd250); wr(A_DT, {6'h0, 5'd5, 5'd5});
+                wr(A_PER, 16'd250);
                 wr(A_DBUCK, {2'b00, 10'd125, 4'h0}); wr(A_DBOOST, {2'b00, 10'd60, 4'h0});
                 recover();
             end
-            check("REQ-core_top-16.watchdog_reset_value_4095", w4_err == 0, w4_err);
+            check("REQ-core_top-16.watchdog_reset_value_271", w4_err == 0, w4_err);
             check("REQ-core_top-16.gates_during_test", gc_err == g0, gc_err - g0);
         end
 

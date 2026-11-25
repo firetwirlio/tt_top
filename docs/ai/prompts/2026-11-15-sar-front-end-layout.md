@@ -60,3 +60,8 @@ Context: SAR handoff notes and the draft analog sections for tt/docs/info.md, ad
 > Lets do option a
 
 Context: option A = trim the SAR block outline to 190 x 209 um so the top strip goes to digital cells (round 3 of D-20261120-area-cuts-round2). Also fixes the double-size prBoundary in the GDS.
+
+## 2026-11-25 (Calvin)
+> can we do this Blake: add the SAR to his top config (the LEF and GDS from your branch) and run the layout with round 3.
+
+Context: LibreLane is not available in the agent container, so this branch prepares the integration (netlist, config draft, top hookup script) for Blake to run. See layout/docs/sar_adc_wrap/integration-2026-11-25.md.

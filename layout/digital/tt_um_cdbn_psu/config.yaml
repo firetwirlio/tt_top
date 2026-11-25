@@ -32,3 +32,31 @@ DESIGN_REPAIR_BUFFER_OUTPUT_PORTS: true    # TT sets false; we gate on slew, and
 GRT_ALLOW_CONGESTION: true  # [TT]
 MAGIC_DEF_LABELS: false     # [TT] labels can break LVS
 MAGIC_WRITE_LEF_PINONLY: true   # [TT] LEF pins without connected nets (precheck pin check)
+
+# ---- SAR macro (Calvin, 2026-11-25; DRAFT, not yet run through LibreLane) ----
+# sar_adc_wrap is 190 x 211 um at the bottom-left of the tile (D-20261109-floorplan-budget).
+# Drawn content ends at y 209; y 209-211 is an empty built-in halo. Pins are on its x = 190
+# edge (met3); in_vout / in_iout sit on the bottom edge right above ua[0] / ua[1].
+MACROS:
+  sar_adc_wrap:
+    gds: [dir::../../gds/sar_adc_wrap.gds]
+    lef: [dir::../../lef/sar_adc_wrap.lef]
+    spice: [dir::../../spice/sar_adc_wrap.spice]
+    instances:
+      sar:
+        location: [0, 0]
+        orientation: N
+# The analog nets must stay plain wires: no buffers or resizing between ua[0]/ua[1] and the
+# SAR inputs.
+RSZ_DONT_TOUCH_RX: "^ua\\[[01]\\]$"
+# POWER (open, see layout/docs/sar_adc_wrap/integration-2026-11-25.md): the macro's VPWR/VGND
+# are met4 strips x 154-157 / 160-163, y 5-209. They must become tile power pins that reach
+# y 220.76 like TT's stripes, so the top adds met4 from y 209 to 220.76 on the same x and
+# labels them VDPWR / VGND. A met4-only PDN cannot via onto same-layer macro pins, so
+# PDN_MACRO_CONNECTIONS alone does not do it. layout/scripts/sar_top_hookup.py draws those
+# strips (and the ua via3 cuts) on the final top GDS; it passes TT DRC on a dummy top.
+# Keep the digital PDN and met4 routing off the analog column and the two strip columns:
+PDN_OBSTRUCTIONS: ["met4 0 0 190 225.76"]
+ROUTING_OBSTRUCTIONS:
+  - "met4 153.5 209 157.5 225.76"
+  - "met4 159.5 209 163.5 225.76"

@@ -46,6 +46,35 @@ flip-flop count suggests.
   the free strip above y 211 (Calvin's final 190 x 211 um block). That strip is now also
   open for cells.
 
+## Top-cell harden with Calvin's SAR macro (2026-11-26): it fits
+
+The real top cell, with Calvin's final 190 x 211 um block placed, routes clean (rtl/resize-2x2
+6f0b32f). Reply to Calvin with the details: [calvin-reply-2026-11-26.md](calvin-reply-2026-11-26.md).
+
+| Check | Result |
+| --- | --- |
+| Detailed route | 0 violations (12 iterations) |
+| Magic DRC / KLayout DRC | 0 / 0 |
+| LVS (SAR power, signals, ua[0]/ua[1]) | 0 |
+| Antenna | 0 |
+| Setup / hold, all corners | met: +3.23 ns / +0.12 ns |
+| Std cells placed | 19.5k um2 |
+| Max slew | 134 pins at the ss corner only (tt, ff clean) |
+
+How it was made to fit and route:
+- SAR at (0, 2.72), one row up, because the placer needs the fixed macro inside the core.
+- A full-height VDPWR/VGND stripe pair on the SAR's own power strips (x 154-163); custom pdn_cfg.tcl.
+- met1-met4 keep-outs over the SAR. The router had touched a MIM cap on met3. The keep-outs leave
+  a 3 um band for the sar_* pins and windows at the ua hookups.
+- The strip above the SAR is a wiring channel for the ~43 top-edge TT pins: one empty rail row,
+  and no input-port buffers.
+- An SDC bound of 25 ns on the async forced-off paths (rst_n / ena / ocp_n / hw_kill_n ->
+  uo[4:1]). Default IO timing treated them as clocked.
+
+Open: ss-corner slew. Tried: repair slew margin 30 / 40 % (OpenROAD crashed), wire length
+100 um (helps, kept), excluding clkdlybuf4s (worse, reverted). Next: wire length 50-60 um,
+PL_RESIZER_MAX_SLEW_MARGIN, or a lower MAX_FANOUT_CONSTRAINT on its own.
+
 ## Boost clamp in firmware: the risk in detail (Q9, decided: firmware)
 
 The silicon 0.75 boost-duty cap lived in mode_fsm and only acted in closed loop. Now nothing in

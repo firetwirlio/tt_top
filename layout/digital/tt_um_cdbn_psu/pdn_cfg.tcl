@@ -48,10 +48,11 @@ add_pdn_stripe \
     -extend_to_boundary
 
 # pdngen cuts pair 1 where it meets u_sar (the macro's met4 pins are obstructions to it, and an
-# instance grid can't strap met4 pins with met4), so pair 1 only covers y 209.6-225.76. The
-# wrapper below runs pdngen, then replaces those two cut stripes with full-height ones
-# (y 0-225.76): the wire and the pin shape. They overlap the SAR's VPWR/VGND strips at the
-# same x, which is the connection, and they meet TT's full-height stripe rule.
+# instance grid can't strap met4 pins with met4). With no std-cell rows above the macro it may
+# drop pair 1 entirely. The wrapper below runs pdngen, then draws pair 1 as full-height stripes
+# (y 0-225.76) on VDPWR and VGND, wire and pin shape, replacing any cut piece pdngen left.
+# They overlap the SAR's VPWR/VGND strips at the same x, which is the connection, and they meet
+# TT's full-height stripe rule.
 proc cdbn_full_height {net_name x0 x1} {
     set block [ord::get_db_block]
     set tech [[ord::get_db] getTech]
@@ -60,42 +61,38 @@ proc cdbn_full_height {net_name x0 x1} {
     set y0 [$die yMin]
     set y1 [$die yMax]
     set net [$block findNet $net_name]
-    set done 0
-    foreach sw [$net getSWires] {
+    set swires [$net getSWires]
+    if { [llength $swires] == 0 } {
+        error "cdbn_full_height: $net_name has no special wiring"
+    }
+    # Remove any cut piece of this stripe, then draw it full height.
+    foreach sw $swires {
         foreach box [$sw getWires] {
             if { [$box getTechLayer] == $m4 && [$box xMin] == $x0 && [$box xMax] == $x1 } {
                 odb::dbSBox_destroy $box
-                if { !$done } {
-                    odb::dbSBox_create $sw $m4 $x0 $y0 $x1 $y1 "STRIPE"
-                    set done 1
-                }
             }
         }
     }
-    if { !$done } {
-        foreach sw [$net getSWires] {
-            foreach box [$sw getWires] {
-                set l [$box getTechLayer]
-                set ln [expr {$l == "NULL" ? "via" : [$l getName]}]
-                puts "  $net_name box $ln [$box xMin] [$box yMin] [$box xMax] [$box yMax]"
-            }
-        }
-        error "cdbn_full_height: no met4 stripe at x $x0-$x1 on $net_name"
+    odb::dbSBox_create [lindex $swires 0] $m4 $x0 $y0 $x1 $y1 "STRIPE"
+    # Same for the pin shape (TT power pins = the full-height stripes).
+    set bterms [$net getBTerms]
+    if { [llength $bterms] == 0 } {
+        error "cdbn_full_height: $net_name has no pin"
     }
-    foreach bterm [$net getBTerms] {
+    foreach bterm $bterms {
         foreach bpin [$bterm getBPins] {
             foreach b [$bpin getBoxes] {
                 if { [$b getTechLayer] == $m4 && [$b xMin] == $x0 && [$b xMax] == $x1 } {
                     odb::dbBPin_destroy $bpin
-                    set nbp [odb::dbBPin_create $bterm]
-                    odb::dbBox_create $nbp $m4 $x0 $y0 $x1 $y1
-                    $nbp setPlacementStatus FIRM
                     break
                 }
             }
         }
     }
-    puts "\[INFO CDBN\] $net_name met4 stripe x [expr {$x0 / 1000.0}]-[expr {$x1 / 1000.0}] now spans the die height"
+    set nbp [odb::dbBPin_create [lindex $bterms 0]]
+    odb::dbBox_create $nbp $m4 $x0 $y0 $x1 $y1
+    $nbp setPlacementStatus FIRM
+    puts "\[INFO CDBN\] $net_name met4 stripe x [expr {$x0 / 1000.0}]-[expr {$x1 / 1000.0}] spans the die height"
 }
 
 if { [info commands cdbn_pdngen_orig] == "" } {

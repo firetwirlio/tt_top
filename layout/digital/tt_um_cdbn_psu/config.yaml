@@ -27,6 +27,8 @@ FP_PDN_VPITCH: 38.87        # [TT]
 
 PL_RESIZER_HOLD_SLACK_MARGIN: 0.1     # [TT]
 GRT_RESIZER_HOLD_SLACK_MARGIN: 0.05   # [TT]
+DESIGN_REPAIR_BUFFER_INPUT_PORTS: false    # input-port buffers land in the one rail row above the SAR and crowd it
+                                           # (11-26: ui_in[7]'s buffer forced a detour through the SAR)
 DESIGN_REPAIR_BUFFER_OUTPUT_PORTS: true    # TT sets false; we gate on slew, and long routes to the
                                            # top-edge pins missed the ss corner by ~11 ps without buffers
 GRT_ALLOW_CONGESTION: true  # [TT]
@@ -50,13 +52,31 @@ FP_MACRO_HORIZONTAL_HALO: 1
 # The global cell padding also applied to u_sar itself, pushing it past the die edge at x 0
 # (DPL-0011 padding check). Exempt the macro; the rest is the sky130_fd_sc_hd PDK default.
 CELL_PAD_EXCLUDE: ["sky130_fd_sc_hd__tap*", "sky130_fd_sc_hd__decap*", "sky130_fd_sc_hd__fill*", "sar_adc_wrap"]
-FP_MACRO_VERTICAL_HALO: 1
+FP_MACRO_VERTICAL_HALO: 6    # keeps exactly one std-cell row above the SAR (y 220.3-223.0): its met1 rails tie the
+                             # SAR's stripe pair into the digital grid (without it they form a separate island)
+# The strip above the SAR (x 0-190, y 213.7-225.76) is a wiring channel for the ~43 top-edge TT
+# pins: with cells in it they ran out of tracks and cut through the SAR. The one row is kept
+# empty of cells; only its rails remain.
+PL_SOFT_OBSTRUCTIONS: [[0, 213.72, 190, 225.76]]
 PDN_MACRO_CONNECTIONS: ["u_sar VDPWR VGND VPWR VGND"]
+PNR_SDC_FILE: dir::tt_um_cdbn_psu.sdc       # base.sdc + a 25 ns bound on the async forced-off paths
+SIGNOFF_SDC_FILE: dir::tt_um_cdbn_psu.sdc
 PDN_CFG: dir::pdn_cfg.tcl   # one stripe pair on the SAR's power strips, the rest over the digital region
-# Keep digital met4 off the analog block, except at the two ua hookups: ua[1] (x 132.5-133.4)
-# and ua[0] (x 151.8-152.7) on the bottom edge reach in_iout / in_vout (met3, y 2.72-4.72)
-# with a short met4 wire. The PDN stripe pair at x 154-163 is drawn by pdngen.
+# Keep digital routing off the analog block. The SAR LEF leaves met1-met3 partly open, but the
+# MIM caps under them need spacing the abstract doesn't show: the first top run routed
+# sar_data[6:7] on met3 into the block (Magic capm.11 x14, KLayout capm.2b_a x1).
+# - met1-met3: blocked over the block except a 3 um band at its right edge (the sar_* pins,
+#   met3 x 188-190) and the bottom 4 um (the in_iout / in_vout pins, met3 y 2.72-4.72).
+# - met4: blocked over the block except at the two ua hookups, where ua[1] (x 132.5-133.4) and
+#   ua[0] (x 151.8-152.7) on the bottom edge reach in_iout / in_vout with a short wire.
+# The PDN stripe pair at x 154-163 is drawn by pdngen, not the router.
 ROUTING_OBSTRUCTIONS:
+  - [met1, 0, 2.72, 187, 213.72]
+  - [met2, 0, 2.72, 187, 213.72]
+  - [met3, 0, 6.72, 187, 213.72]
+  - [met3, 0, 2.72, 131, 6.72]
+  - [met3, 135, 2.72, 150.5, 6.72]
+  - [met3, 154, 2.72, 187, 6.72]
   - [met4, 0, 6.72, 190, 213.72]
   - [met4, 0, 0, 131, 6.72]
   - [met4, 135, 0, 150.5, 6.72]

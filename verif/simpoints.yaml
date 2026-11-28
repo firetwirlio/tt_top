@@ -86,6 +86,17 @@ simpoints:
     set: quick
     owner: blake
 
+  - id: layout.harden.checker
+    block: tt_top
+    req_ids: []
+    tool: python
+    command: python3 verif/test_harden.py
+    limits: {}
+    runtime_est: 15s
+    inputs: ["scripts/*harden*", "layout/digital/tt_um_cdbn_psu/*", "verif/test_harden.py", "verif/simpoints.yaml"]
+    set: quick
+    owner: blake
+
   - id: layout.harden.top
     block: tt_top
     req_ids: []
@@ -93,7 +104,10 @@ simpoints:
     command: make -s harden DESIGN=tt_um_cdbn_psu
     limits: {min_checks: 14}
     runtime_est: 15m
-    inputs: ["rtl/src/**", "layout/digital/tt_um_cdbn_psu/*", "layout/tt_template/*", "scripts/harden.sh", "scripts/vhdl2v.sh"]
+    inputs: ["rtl/src/**", "rtl/regmap/regmap.yaml", "rtl/regmap/gen/regmap_pkg.vhd",
+             "layout/digital/tt_um_cdbn_psu/*", "layout/tt_template/*", "layout/gds/*",
+             "layout/lef/*", "layout/spice/*", "Makefile", "env/versions.txt",
+             "scripts/harden.sh", "scripts/vhdl2v.sh", "scripts/check_harden.py", "scripts/harden_inputs.py"]
     set: full
     owner: blake
 

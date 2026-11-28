@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Exercise the production harden command and full runner with synthetic LibreLane output."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+DESIGN = "tt_um_cdbn_psu"
+sys.path.insert(0, str(ROOT / "scripts"))
+from check_harden import VALUES, ZERO_METRICS  # noqa: E402
+
+
+def invoke(command, **kwargs):
+    return subprocess.run(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kwargs)
+
+
+def write_fixture_files(final):
+    (final / "gds").mkdir(parents=True, exist_ok=True)
+    (final / "lef").mkdir(parents=True, exist_ok=True)
+    (final / "gds" / f"{DESIGN}.gds").write_bytes(b"fixture")
+    values = dict.fromkeys(ZERO_METRICS.values(), 0)
+    values.update(dict.fromkeys(VALUES.values(), 1))
+    (final / "metrics.json").write_text(json.dumps(values))
+    pins = []
+    for net, start, end in [("VDPWR", "154.0", "155.2"), ("VGND", "160", "163")]:
+        pins.append(f"PIN {net}\n  PORT\n    LAYER met4 ;\n    RECT {start} 0 {end} 225.76 ;\n  END\nEND {net}")
+    lef = final / "lef" / f"{DESIGN}.lef"
+    lef.write_text(f"MACRO {DESIGN}\nSIZE 334.88 BY 225.76 ;\n" + "\n".join(pins) + f"\nEND {DESIGN}\n")
+    return lef
+
+
+def copy_runner_fixture(work):
+    # Keep the production Makefile, command, sim point and limits. Only replace the two EDA tools.
+    (work / "verif/runner").mkdir(parents=True)
+    shutil.copy(ROOT / "Makefile", work)
+    shutil.copy(ROOT / "verif/runner/run.py", work / "verif/runner")
+    entries = yaml.safe_load((ROOT / "verif/simpoints.yaml").read_text())["simpoints"]
+    point = next(sp for sp in entries if sp["id"] == "layout.harden.top")
+    (work / "verif/simpoints.yaml").write_text(yaml.safe_dump({"version": 1, "simpoints": [point]}))
+    for dirname in ["scripts", "env", "rtl", "layout"]:
+        shutil.copytree(ROOT / dirname, work / dirname, ignore=shutil.ignore_patterns("runs", "__pycache__"))
+    tools = work / "tools"
+    tools.mkdir()
+    for name, body in {
+        "python3": f'exec "{sys.executable}" "$@"',
+        "ghdl": 'if [ "$1" = "--synth" ]; then echo fixture; fi',
+        "librelane": 'final="layout/digital/tt_um_cdbn_psu/runs/latest/final"\nrm -rf "$final"\n'
+                     'mkdir -p "$(dirname "$final")"\ncp -R fixture "$final"',
+    }.items():
+        path = tools / name
+        path.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
+        path.chmod(0o755)
+    return dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", PDK_ROOT="/fixture", USE_CONTAINER="0")
+
+
+def main():
+    with tempfile.TemporaryDirectory() as temporary:
+        work = Path(temporary)
+        env = copy_runner_fixture(work)
+        final = work / "fixture"
+        for case in ("valid", "wrong_layer", "missing_lef", "slew", "wrong_top", "mixed_layers",
+                     "short_stripe", "thin_stripe", "missing_gds", "missing_metric", "bad_numeric"):
+            lef = write_fixture_files(final)
+            if case == "wrong_layer":
+                lef.write_text(lef.read_text().replace("LAYER met4", "LAYER met1"))
+            elif case == "missing_lef":
+                lef.unlink()
+            elif case == "wrong_top":
+                lef.write_text(lef.read_text().replace(DESIGN, "decoy"))
+            elif case == "mixed_layers":
+                lef.write_text(lef.read_text().replace("  END", "    LAYER met3 ; RECT 160 0 163 225 ;\n  END", 1))
+            elif case == "short_stripe":
+                lef.write_text(lef.read_text().replace("163 225.76", "163 215"))
+            elif case == "thin_stripe":
+                lef.write_text(lef.read_text().replace("155.2", "155.199"))
+            elif case == "missing_gds":
+                (final / "gds" / f"{DESIGN}.gds").unlink()
+            elif case in ("slew", "missing_metric", "bad_numeric"):
+                metrics = final / "metrics.json"
+                values = json.loads(metrics.read_text())
+                if case == "slew":
+                    values[ZERO_METRICS["max_slew"]] = 134
+                elif case == "bad_numeric":
+                    values[ZERO_METRICS["max_slew"]] = False
+                else:
+                    del values[ZERO_METRICS["drc_klayout"]]
+                metrics.write_text(json.dumps(values))
+
+            expected = case == "valid"
+            direct = invoke([sys.executable, ROOT / "scripts/check_harden.py", final, DESIGN], cwd=work)
+            if (direct.returncode == 0) != expected or (" FAIL" in direct.stdout) == expected:
+                raise AssertionError(f"{case} direct:\n{direct.stdout}")
+            if case in ("valid", "wrong_layer", "missing_lef", "slew"):
+                result = invoke(["make", "-s", "full"], cwd=work, env=env)
+                if (result.returncode == 0) != expected:
+                    raise AssertionError(f"{case} make full:\n{result.stdout}")
+                if expected:
+                    location = work / "layout/digital" / DESIGN / "runs/latest/final"
+                    for base, filename in [(work, "harden-inputs.sha256"), (location, "harden-outputs.sha256")]:
+                        checked = invoke(["sha256sum", "-c", location / filename], cwd=base)
+                        if checked.returncode:
+                            raise AssertionError(checked.stdout)
+            print(f"@@CHECK harden_checker.{case} PASS")
+
+        # Tampering with the selected LEF must stop before LibreLane runs.
+        macro = work / "layout/lef/sar_adc_wrap.lef"
+        with macro.open("a") as fout:
+            fout.write("\n# fixture modification\n")
+        result = invoke(["make", "-s", "harden"], cwd=work, env=env)
+        if not result.returncode or "unreviewed SAR view" not in result.stdout:
+            raise AssertionError(result.stdout)
+        print("@@CHECK harden_checker.changed_input PASS")
+
+
+if __name__ == "__main__":
+    main()

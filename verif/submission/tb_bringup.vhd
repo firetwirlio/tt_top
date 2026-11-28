@@ -32,10 +32,11 @@ architecture test of tb_bringup is
   signal ua : std_logic_vector(7 downto 0) := (others => '0');
   signal pins_in, uo, uio, oe : std_logic_vector(7 downto 0);
   signal adc_miso : std_logic := '0';
+  signal force_adc_low : std_logic := '0';
   constant frame : std_logic_vector(31 downto 0) := x"04560ABC";
 begin
   clk <= not clk after 10 ns;
-  pins_in <= ui(7 downto 4) & adc_miso & ui(2 downto 0);
+  pins_in <= ui(7 downto 4) & (adc_miso and not force_adc_low) & ui(2 downto 0);
   dut: entity work.tt_um_cdbn_psu port map(pins_in, uo, x"00", uio, oe, ua, '1', clk, rst_n);
 
   -- The external ADC returns channel 0's stationary word followed by channel 1's.
@@ -119,6 +120,12 @@ begin
     wait until rising_edge(uio(6));
     read_expect(16#21#, 16#456#);
     read_expect(16#22#, 16#ABC#);
+    -- The master still completes a frame if the converter data wire is stuck low.
+    force_adc_low <= '1';
+    wait until rising_edge(uio(6));
+    wait until rising_edge(uio(6));
+    read_expect(16#21#, 0);
+    read_expect(16#22#, 0);
     report "@@CHECK release.bringup.pins PASS";
     std.env.stop;
     wait;

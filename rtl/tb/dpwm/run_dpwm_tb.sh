@@ -32,6 +32,12 @@ while [ "${#pending[@]}" -gt 0 ]; do
     [ "${#left[@]}" -eq "${#pending[@]}" ] && { cat xvhdl.out; exit 1; }
     pending=("${left[@]}")
 done
+# Exercise live sample-point changes separately from the static duty/dither vectors.
+xvlog --sv --nolog "$ROOT/rtl/tb/dpwm/tb_sample_retime.sv" >sample-compile.out
+xelab --nolog tb_sample_retime -s tb_sample_retime >>sample-compile.out
+xsim --nolog tb_sample_retime -R >sample-run.out
+grep '^@@CHECK dpwm.sample_point_boundary PASS' sample-run.out || { cat sample-run.out; exit 1; }
+
 xvlog --sv --nolog "$ROOT/rtl/tb/dpwm/tb_dpwm.sv" >xvlog.out || { cat xvlog.out; exit 1; }
 xelab --nolog -debug off tb_dpwm -s tb_dpwm >xelab.out || { cat xelab.out; exit 1; }
 xsim --nolog tb_dpwm -R --testplusarg "vec=$OUT/dpwm_vectors.txt" >xsim.out || { cat xsim.out; exit 1; }

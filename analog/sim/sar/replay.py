@@ -42,10 +42,23 @@ def parse_pex(path):
     ref, = shared
     # The Magic import and export lambda must agree. Device lengths were off by
     # 0.16 µm when the 5 nm layout was exported in a fresh 10 nm session.
-    lengths = sorted(float(next(w[2:] for w in words if w.startswith("l=")))
-                     for words in resistors)
-    if lengths != [2.07, 4.1]:
-        raise ValueError(f"Reference resistor lengths disagree with the layout view: {lengths}")
+    divider = {}
+    for words in resistors:
+        params = dict(word.split("=", 1) for word in words[5:])
+        divider[frozenset(words[1:3])] = (words[3], float(params["l"]))
+    expected = {frozenset(("VPWR", ref)): ("VGND", 2.07), frozenset((ref, "VGND")): ("VGND", 4.1)}
+    if divider != expected:
+        raise ValueError(f"Extracted reference divider differs from the handoff: {divider}")
+    # The shipped 5 pF reference uses six polarized MIM devices in parallel.
+    mim = [line.split() for line in lines if line.startswith("X") and " sky130_fd_pr__cap_mim_" in line]
+    if len(mim) != 6:
+        raise ValueError(f"Expected six reference MIM capacitors, found {len(mim)}")
+    for words in mim:
+        params = dict(word.split("=", 1) for word in words[4:])
+        if (words[1:4] != [ref, "VGND", "sky130_fd_pr__cap_mim_m3_1"]
+                or float(params["l"]) != 30 or float(params["w"]) != 14
+                or float(params.get("m", 1)) != 1):
+            raise ValueError(f"Unexpected reference capacitor: {' '.join(words)}")
     caps = sum(bool(re.match(r"^C\d+\s", line)) for line in lines)
     if not caps:
         raise ValueError("Expected explicit extracted capacitors; check extraction settings")

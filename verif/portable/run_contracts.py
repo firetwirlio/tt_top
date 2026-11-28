@@ -21,9 +21,13 @@ CONFIGS = [
 MARKER = re.compile(r"^@@CHECK\s+(\S+)\s+(PASS|FAIL)\b", re.MULTILINE)
 
 
-def run(command, cwd, log, stdout=None):
+def run(command, cwd, log, stdout=None, timeout=300):
     with log.open("w") as stream:
-        result = subprocess.run(command, cwd=cwd, stdout=stdout or stream, stderr=stream)
+        try:
+            result = subprocess.run(command, cwd=cwd, stdout=stdout or stream, stderr=stream,
+                                    timeout=timeout)
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(f"{command[0]} timed out after {timeout}s; see {log}") from error
     if result.returncode:
         raise RuntimeError(f"{command[0]} exited {result.returncode}; see {log}")
 
@@ -49,7 +53,7 @@ def exercise(config, results):
         dut.write_text(emitted)
     run(["verilator", "--binary", "--timing", "-Wno-fatal", "--build-jobs", "2",
          "--top-module", bench, *[f"-G{k}={v}" for k, v in params.items()], dut,
-         ROOT / "rtl/tb" / block / f"{bench}.sv"], work, work / "compile.log")
+         ROOT / "rtl/tb" / block / f"{bench}.sv"], work, work / "compile.log", timeout=2400)
 
     for seed in (None, 11, 27):
         for reduced in ([False, True] if block == "core_top" else [False]):
@@ -81,6 +85,9 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     results = Path(tempfile.mkdtemp(prefix="run-", dir=output))
     print(f"Logs: {results}", flush=True)
+    run(["git", "rev-parse", "HEAD"], ROOT, results / "commit.log")
+    run(["ghdl", "--version"], ROOT, results / "ghdl-version.log")
+    run(["verilator", "--version"], ROOT, results / "verilator-version.log")
     work = results / "work"
     work.mkdir()
     source_list = ROOT / "layout/digital/tt_um_cdbn_psu/sources.txt"

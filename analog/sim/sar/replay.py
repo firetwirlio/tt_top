@@ -52,6 +52,24 @@ def parse_pex(path):
     return " ".join(PINS[p] for p in signature), ref, caps
 
 
+def write_warning_report(work):
+    """Match Magic feedback positions to MOS records in the flattened extraction."""
+    devices = {}
+    for line in (work / "sar_flat.ext").read_text().splitlines():
+        if line.startswith("device msubckt "):
+            words = line.split()
+            devices[tuple(map(int, words[3:5]))] = (words[2], re.findall(r'"([^"]*)"', line))
+    feedback = (work / "extraction.feedback").read_text()
+    warnings = re.findall(r'box (-?\d+) (-?\d+) -?\d+ -?\d+\nfeedback add "([^"]*)"', feedback)
+    with (work / "warning-devices.csv").open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["grid_x", "grid_y", "warning", "model", "bulk", "gate", "source", "drain"])
+        for x, y, message in warnings:
+            model, terminals = devices.get((int(x), int(y)), ("", []))
+            writer.writerow([x, y, " ".join(message.split()), model, *terminals])
+    return feedback.count("feedback add")
+
+
 def write_deck(work, models, corner, pinlist, ref):
     # Start each new input transition one microsecond after the previous conversion edge.
     steps = [f"0 {VOLTAGES[0]}"]
@@ -96,7 +114,7 @@ def read_conversions(path, corner):
         if len(header) != 13:
             raise ValueError(f"Missing SAR voltage traces in {path}: {header}")
         data = [list(map(float, line.split())) for line in f]
-    if not data or data[-1][0] < (2.8 + 5 * (len(VOLTAGES) - 1)) * 1e-6:
+    if not data or data[-1][0] < (6.9 + 5 * (len(VOLTAGES) - 1)) * 1e-6:
         raise ValueError(f"{corner}: transient terminated early")
     results = []
     for i, applied in enumerate(VOLTAGES):
@@ -149,7 +167,7 @@ def main():
     provenance = {str(p): sha(p) for p in (GDS, tech, models, pex)}
     (work / "inputs.json").write_text(json.dumps({"sha256":provenance, "coupling_threshold_fF":0.01,
                                                   "explicit_capacitors":caps}, indent=2)+"\n")
-    warnings = (work / "extraction.feedback").read_text().count("feedback add")
+    warnings = write_warning_report(work)
     print(f"Extracted {caps} capacitors; {warnings} feedback items require review.", flush=True)
     rows = []
     copyfile(Path(__file__).with_name("nominal.meas"), work / "nominal.meas")

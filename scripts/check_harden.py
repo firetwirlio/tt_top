@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import sys
 
+import yaml
+
 
 ZERO_METRICS = {
     "drc_magic": "magic__drc_error__count",
@@ -66,6 +68,38 @@ def stripe_rectangles(macro, net, width, height):
     return shapes
 
 
+def sar_straps(design, width, height):
+    config = Path("layout/digital") / design / "config.yaml"
+    macro = yaml.safe_load(config.read_text())["MACROS"]["sar_adc_wrap"]
+    placement = macro["instances"]["u_sar"]
+    if placement["orientation"] != "N":
+        raise ValueError("SAR power-pin transform requires orientation N")
+    dx, dy = (Decimal(str(value)) for value in placement["location"])
+    [view] = macro["lef"]
+    if not view.startswith("dir::"):
+        raise ValueError("expected a config-relative SAR LEF")
+    text = (config.parent / view.removeprefix("dir::")).read_text()
+    abstract = named_block(re.sub(r"#[^\n]*", "", text), "MACRO", "sar_adc_wrap")
+    origins = re.findall(r"\bORIGIN\s+(\S+)\s+(\S+)\s*;", abstract)
+    if len(origins) != 1 or any(Decimal(n) != 0 for n in origins[0]):
+        raise ValueError("expected a zero-origin SAR LEF")
+    straps = {}
+    for net, pin in (("VDPWR", "VPWR"), ("VGND", "VGND")):
+        block = named_block(abstract, "PIN", pin)
+        # The pinned abstract exposes one met4 rectangle on each supply.
+        ports = re.findall(r"^\s*PORT\s*$([\s\S]*?)^\s*END[ \t]*$", block, re.MULTILINE)
+        if len(ports) != 1:
+            raise ValueError(f"{pin}: expected one SAR supply port")
+        rect = re.fullmatch(r"\s*LAYER\s+met4\s*;\s*RECT\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*;\s*", ports[0])
+        if not rect:
+            raise ValueError(f"{pin}: expected a single met4 supply rectangle")
+        x0, y0, x1, y1 = map(Decimal, rect.groups())
+        if not (0 <= dx + x0 < dx + x1 <= width and 0 <= dy + y0 < dy + y1 <= height):
+            raise ValueError(f"{pin}: placed SAR supply lies outside the top")
+        straps[net] = (dx + x0, dx + x1)
+    return straps
+
+
 def check(final, design):
     failures = []
 
@@ -94,7 +128,8 @@ def check(final, design):
         width, height = map(Decimal, sizes[0])
         if not (width.is_finite() and height.is_finite() and width > 0 and height > 0):
             raise ValueError("invalid MACRO SIZE")
-    except (OSError, ValueError, InvalidOperation) as error:
+        straps = sar_straps(design, width, height) if design == "tt_um_cdbn_psu" else {}
+    except (OSError, KeyError, TypeError, ValueError, InvalidOperation, yaml.YAMLError) as error:
         for net in ("vdpwr", "vgnd"):
             report(f"stripes_{net}", False, str(error))
     else:
@@ -102,11 +137,8 @@ def check(final, design):
         for net in ("VDPWR", "VGND"):
             try:
                 shapes[net] = stripe_rectangles(macro, net, width, height)
-                if design == "tt_um_cdbn_psu":
-                    # The pinned SAR LEF has VPWR at 154..157 and VGND at 160..163 µm.
-                    # u_sar is at x=0, orientation N. pdn_cfg.tcl extends these exact
-                    # met4 strips from die bottom to top on the corresponding top pins.
-                    left, right = {"VDPWR": (154, 157), "VGND": (160, 163)}[net]
+                if net in straps:
+                    left, right = straps[net]
                     if not any(x0 <= left and right <= x1 and y0 == 0 and y1 == height
                                for x0, y0, x1, y1 in shapes[net]):
                         raise ValueError(f"{net}: missing full-height SAR power connection at x={left}..{right}")

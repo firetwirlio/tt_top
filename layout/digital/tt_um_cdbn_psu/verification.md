@@ -2,7 +2,7 @@
 
 The hardening configuration selects the digital candidate’s obstruction list in `config.yaml` and the SAR GDS, LEF and connectivity SPICE recorded in `sar-views.sha256`. Changing the selected abstract requires reviewing the keepouts and updating the hashes with the corresponding routing evidence.
 
-The output LEF checker requires a full-height VDPWR strap covering x = 154–157 µm and a full-height VGND strap covering x = 160–163 µm. These align with the pinned SAR LEF at the selected placement. The checker also rejects touching or overlapping met4 rectangles on the two different supplies, including the stripes in the digital region.
+The output LEF checker obtains the supply rectangles from the selected SAR LEF and translates them by the configured macro placement. With `u_sar` at (0.46, 2.72) µm, the full-height VDPWR stripe must cover x = 154.46–157.46 µm and VGND must cover x = 160.46–163.46 µm. The checker also rejects touching or overlapping met4 rectangles on the two different supplies, including the stripes in the digital region.
 
 Run `make harden` in the pinned environment. The final run directory contains `harden-inputs.sha256` recording the configured physical views, constraints, synthesis sources and netlist, and build scripts. From the repository root, `sha256sum -c layout/digital/tt_um_cdbn_psu/runs/latest/final/harden-inputs.sha256` checks them against a working tree with its generated netlist. After a passing harden, run `sha256sum -c harden-outputs.sha256` from that final directory to verify its GDS, LEF and metrics. Preserve the routed netlist, parasitics, resolved flow configuration and reports with those manifests for the release. A checksum establishes file identity.
 

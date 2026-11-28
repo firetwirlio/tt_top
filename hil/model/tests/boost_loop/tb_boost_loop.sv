@@ -98,7 +98,20 @@ module tb_boost_loop;
 
   // Optional characterization of the physical FPGA plant output. Measure all extrema
   // at 50 MHz; measure settling on one cycle-mean per PWM period to reject carrier ripple.
-  bit qualify;
+  bit qualify, pause_line;
+  bit has_enabled = 0, measured_fault = 0;
+  time trip_time;
+  real trip_volts, phase_peak = 0.0, shutdown_peak = 0.0, paused_min = 100.0;
+  int peak_phase = 0;
+  always @(posedge dbg[7]) has_enabled = 1;
+  always @(negedge uo[7]) begin
+    if (has_enabled && !measured_fault) begin
+      measured_fault = 1;
+      trip_time = $time;
+      trip_volts = real'($signed(v)) / 1048576.0;
+      shutdown_peak = trip_volts;
+    end
+  end
   int phase_clock = 0;
   real period_sum = 0.0, terminal_sum = 0.0;
   real load_min = 100.0, load_max = 0.0, startup_max = 0.0;
@@ -109,6 +122,14 @@ module tb_boost_loop;
     real observed;
     observed = real'($signed(v)) / 1048576.0;
     if (qualify) begin
+      if (peak_phase != int'(update_num*k_pwm >= 6000) + int'(update_num*k_pwm >= 10000)) begin
+        phase_peak = observed;
+        peak_phase++;
+      end
+      if (observed > phase_peak) phase_peak = observed;
+      if (measured_fault && observed > shutdown_peak) shutdown_peak = observed;
+      if (pause_line && update_num*k_pwm >= 10000 && update_num*k_pwm < 12000 && observed < paused_min)
+        paused_min = observed;
       if (update_num < 6000/k_pwm) begin
         if (observed > startup_max) startup_max = observed;
       end else if (update_num < 10000/k_pwm) begin
@@ -128,9 +149,12 @@ module tb_boost_loop;
   end
 
   int vr, ir, d1, d2, status, identity, ovp_write;
+  string expected_phase, actual_phase;
   time next_update;
   initial begin
     qualify = $test$plusargs("qualify");
+    pause_line = $test$plusargs("pause_line");
+    void'($value$plusargs("expect_ovp=%s", expected_phase));
     void'($value$plusargs("k=%d", k_pwm));
     if (k_pwm != 10 && k_pwm != 20) $fatal(1, "unsupported host cadence");
     vin = 5 * 1048576;
@@ -149,26 +173,54 @@ module tb_boost_loop;
     for (int k=0; k<16000/k_pwm; k++) begin
       update_num = k;
       if (k == 6000/k_pwm) gload = $rtoi(1048576.0 * 0.81 / 15.0);
+      if (pause_line && k*k_pwm == 10000) begin
+        // Fixture knows its own scheduled source change. Use the real SPI disable path.
+        wr(2, 32);
+        wr(9, 0);
+        wr(10, 0);
+      end
       if (k * k_pwm >= 10000) begin
         // Slew 5 -> 20 V in 10 ms, then finish at the specified 20 -> 12 V buck point.
         vin = $rtoi((5.0 + 15.0 * clamp(real'(k*k_pwm - 10000)/2000.0, 0.0, 1.0)) * 1048576.0);
         gload = $rtoi(1048576.0 * 2.7 / 12.0);
+      end
+      if (pause_line && k*k_pwm == 12000) begin
+        $display("HOST_RESET");
+        $fflush();
+        wr(4, 16'ha5c3);
+        wr(2, 33);
       end
       rd('h21, vr);
       rd('h22, ir);
       $display("ADC %0d %0d %0d", k, vr, ir);
       $fflush();
       if ($fscanf(32'h80000000, "%d %d", d1, d2) != 2) $fatal(1, "host stopped");
-      wr(9, d1);
-      wr(10, d2);
-      if (!dbg[7] || !uo[7]) begin
+      if (pause_line && k*k_pwm >= 10000 && k*k_pwm < 12000) begin
+        if (dbg[7] || uo[4:1] != 0) $fatal(1, "power stage active during disabled interval");
+      end else begin
+        wr(9, d1);
+        wr(10, d2);
+      end
+      if ((!dbg[7] && !(pause_line && k*k_pwm >= 10000 && k*k_pwm < 12000)) || !uo[7]) begin
         rd(3, status);
-        $fatal(1, "fault or disable at host update %0d (K=%0d STATUS=%04h)", k, k_pwm, status);
+        actual_phase = k*k_pwm < 6000 ? "startup" : (k*k_pwm < 10000 ? "load" : "return");
+        // Continue observing the plant for 2 ms after the host notices gates have stopped.
+        #2000000;
+        $display("FAULT_DETAIL %s %0d %0d %.6f %.6f %.6f %04h", actual_phase, k,
+                 trip_time, trip_volts, phase_peak, shutdown_peak, status);
+        if (expected_phase != "" && expected_phase == actual_phase && measured_fault && status == 2) begin
+          $display("EXPECTED_OVP %s %0d", actual_phase, k);
+          $finish;
+        end else begin
+          $fatal(1, "fault or disable at host update %0d (K=%0d STATUS=%04h)", k, k_pwm, status);
+        end
       end
       next_update += 5000 * k_pwm;
       #(next_update - $time);
     end
     rd(3, status);
+    if (expected_phase != "") $fatal(1, "expected OVP shutdown did not occur");
+    if (pause_line) $display("PAUSE_LINE minimum_V=%.5f", paused_min);
     if (qualify) begin
       if (phase_clock != PWM_CLOCKS * BOOST_LOAD_PERIODS)
         $fatal(1, "incomplete boost qualification window: %0d clocks", phase_clock);

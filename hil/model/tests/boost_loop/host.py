@@ -30,6 +30,10 @@ def run(binary, cadence, *, sim_args=(), report_line=None, v_gains=None, boost_t
         for line in proc.stdout:
             if line.startswith("ADC "):
                 _, k, v, i = line.split()
+                if "+pause_line" in sim_args and 10000 <= int(k) * cadence < 12000:
+                    proc.stdin.write("0 0\n")
+                    proc.stdin.flush()
+                    continue
                 target = 15.0 if int(k) * cadence < 10000 else 12.0
                 control.vset = min(model.voltage_setpoint_ceiling(), int(4096 * target / 16.5))
                 if boost_trim is not None and mapper.mode == BOOST:
@@ -42,6 +46,17 @@ def run(binary, cadence, *, sim_args=(), report_line=None, v_gains=None, boost_t
                 d1, d2 = mapper.duties(u)
                 proc.stdin.write(f"{d1} {d2}\n")
                 proc.stdin.flush()
+            elif line.startswith("HOST_RESET") and "+pause_line" in sim_args:
+                control = CvCcController(config, iset=3072)
+                mapper = ModeMapper()
+            elif line.startswith("EXPECTED_OVP "):
+                print(line, end="")
+                phase = line.split()[1]
+                if f"+expect_ovp={phase}" not in sim_args:
+                    raise RuntimeError(f"unexpected OVP control: {line.strip()}")
+                if report_line is not None:
+                    report_line(line)
+                completed = True
             elif line.startswith("QUALIFY ") and report_line is not None:
                 report_line(line)
             elif line.startswith("SUMMARY "):
@@ -51,7 +66,9 @@ def run(binary, cadence, *, sim_args=(), report_line=None, v_gains=None, boost_t
                 assert int(status) == 0 and int(frames) >= 15999 and int(q1_clocks) <= 238
                 assert abs(float(high) - 15.0) < 0.117 and abs(float(low) - 12.0) < 0.117
                 assert BOOST in modes and modes[0] == BUCK and modes[-1] == BUCK
-                assert (BB, BOOST) in zip(modes, modes[1:]) and (BOOST, BB) in zip(modes, modes[1:])
+                assert (BB, BOOST) in zip(modes, modes[1:])
+                if "+pause_line" not in sim_args:
+                    assert (BOOST, BB) in zip(modes, modes[1:])
                 completed = True
             else:
                 print(line, end="")

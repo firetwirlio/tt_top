@@ -12,4 +12,4 @@ while IFS= read -r source; do
 done < "$root/layout/digital/tt_um_cdbn_psu/sources.txt"
 "$ghdl" -a --std=08 "$root/verif/submission/tb_bringup.vhd"
 "$ghdl" -e --std=08 tb_bringup
-"$ghdl" -r --std=08 tb_bringup --assert-level=error --ieee-asserts=disable-at-0
+"$ghdl" -r --std=08 tb_bringup --assert-level=error --ieee-asserts=disable-at-0 | sed 's/^.*(report note): \(@@CHECK .*\)$/\1/'

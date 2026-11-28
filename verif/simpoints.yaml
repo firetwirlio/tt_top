@@ -219,7 +219,7 @@ simpoints:
     req_ids: []
     tool: ghdl
     command: make -s sar-settling
-    limits: {exit_only: true}
+    limits: {min_checks: 1}
     runtime_est: 1m
     inputs: ["verif/sar_if/*", "rtl/src/sar_if/*", "rtl/src/sync2/*", "rtl/regmap/gen/*", "Makefile"]
     set: full

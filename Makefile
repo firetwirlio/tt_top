@@ -57,7 +57,7 @@ else
 	cd build/sar-settling && "$(GHDL)" -a --std=08 ../../rtl/regmap/gen/regmap_pkg.vhd \
 	    ../../rtl/src/sync2/sync2.vhd ../../rtl/src/sar_if/sar_if.vhd ../../verif/sar_if/tb_sar_settling.vhd
 	cd build/sar-settling && "$(GHDL)" -e --std=08 tb_sar_settling
-	cd build/sar-settling && "$(GHDL)" -r --std=08 tb_sar_settling --assert-level=error
+	cd build/sar-settling && "$(GHDL)" -r --std=08 tb_sar_settling --assert-level=error | sed 's/^.*(report note): \(@@CHECK .*\)$$/\1/'
 endif
 
 regmap: ## Regenerate regmap views from regmap.yaml; fail if they differ from git

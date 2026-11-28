@@ -79,7 +79,7 @@ simpoints:
     block: model
     req_ids: []
     tool: python
-    command: python3 hil/model/tests/test_model.py
+    command: python3 hil/model/tests/test_model.py && python3 hil/model/tests/test_cv_trim.py
     limits: {min_checks: 11}
     runtime_est: 5s
     inputs: ["hil/model/psumodel/*", "hil/model/tests/*"]
@@ -213,3 +213,14 @@ simpoints:
     inputs: ["hil/model/psumodel/*", "hil/model/tests/boost_loop/*", "hil/plant_rtl/buckboost_plant.vhd", "rtl/src/**", "rtl/regmap/gen/*", "Makefile"]
     set: full
     owner: blake
+
+  - id: rtl.sar_if.settling
+    block: sar_if
+    req_ids: []
+    tool: ghdl
+    command: make -s sar-settling
+    limits: {exit_only: true}
+    runtime_est: 1m
+    inputs: ["verif/sar_if/*", "rtl/src/sar_if/*", "rtl/src/sync2/*", "rtl/regmap/gen/*", "Makefile"]
+    set: full
+    owner: both

@@ -50,11 +50,15 @@ endif
 GHDL ?= ghdl
 .PHONY: sar-settling
 sar-settling: ## Sweep the SAR data-to-DONE timing at 50 MHz
+ifeq ($(USE_CONTAINER),1)
+	$(CTR) make USE_CONTAINER=0 sar-settling
+else
 	mkdir -p build/sar-settling
 	cd build/sar-settling && "$(GHDL)" -a --std=08 ../../rtl/regmap/gen/regmap_pkg.vhd \
 	    ../../rtl/src/sync2/sync2.vhd ../../rtl/src/sar_if/sar_if.vhd ../../verif/sar_if/tb_sar_settling.vhd
 	cd build/sar-settling && "$(GHDL)" -e --std=08 tb_sar_settling
 	cd build/sar-settling && "$(GHDL)" -r --std=08 tb_sar_settling --assert-level=error
+endif
 
 regmap: ## Regenerate regmap views from regmap.yaml; fail if they differ from git
 	$(PY) scripts/regmap_gen.py

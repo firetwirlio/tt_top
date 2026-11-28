@@ -134,6 +134,17 @@ simpoints:
     set: full
     owner: blake
 
+  - id: hil.sar_model.sim
+    block: hil_sar_model
+    req_ids: []
+    tool: xsim
+    command: fpga/hil/tb/run_sar_model_tb.sh
+    limits: {}
+    runtime_est: 30s
+    inputs: ["fpga/hil/sar_model.vhd", "fpga/hil/tb/tb_sar_model.sv", "fpga/hil/tb/run_sar_model_tb.sh"]
+    set: full
+    owner: blake
+
   - id: rtl.dpwm.contract
     block: dpwm
     req_ids: [REQ-dpwm-01, REQ-dpwm-02, REQ-dpwm-03, REQ-dpwm-04, REQ-dpwm-05, REQ-dpwm-06, REQ-dpwm-07, REQ-dpwm-08, REQ-dpwm-09]
@@ -197,5 +208,27 @@ simpoints:
     limits: {}
     runtime_est: 30s
     inputs: ["rtl/src/dbg_mux/*", "rtl/src/sync2/*", "rtl/tb/dbg_mux/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake
+
+  - id: rtl.cv_cc.contract
+    block: cv_cc
+    req_ids: [REQ-cv_cc-01, REQ-cv_cc-02, REQ-cv_cc-03, REQ-cv_cc-05, REQ-cv_cc-06, REQ-cv_cc-07]
+    tool: xsim
+    command: rtl/tb/cv_cc/run_cv_cc_tb.sh
+    limits: {}
+    runtime_est: 1m
+    inputs: ["rtl/src/cv_cc/*", "rtl/tb/cv_cc/*", "rtl/regmap/gen/regmap_pkg.vhd", "hil/model/psumodel/*"]
+    set: full
+    owner: blake
+
+  - id: rtl.mode_fsm.contract
+    block: mode_fsm
+    req_ids: [REQ-mode_fsm-01, REQ-mode_fsm-02, REQ-mode_fsm-03, REQ-mode_fsm-04, REQ-mode_fsm-05, REQ-mode_fsm-06, REQ-mode_fsm-07]
+    tool: xsim
+    command: rtl/tb/mode_fsm/run_mode_fsm_tb.sh
+    limits: {}
+    runtime_est: 30s
+    inputs: ["rtl/src/mode_fsm/*", "rtl/tb/mode_fsm/*", "rtl/regmap/gen/regmap_pkg.vhd"]
     set: full
     owner: blake

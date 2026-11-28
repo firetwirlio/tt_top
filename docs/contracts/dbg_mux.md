@@ -1,6 +1,6 @@
 # Contract: dbg_mux
 
-Status: **draft** (agent, Opus 5.5, 2026-11-17). Needs Blake's approval.
+Status: **approved** (Blake, 2026-11-18). A change now needs a decision record.
 Machine-readable copy: `dbg_mux.yaml`.
 Sources: docs/architecture.md "Pin map" (uio[1..7] debug mux), regmap DBG_MUX.sel.
 

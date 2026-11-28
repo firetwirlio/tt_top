@@ -167,6 +167,50 @@ simpoints:
     set: full
     owner: blake
 
+  - id: rtl.sar_if.contract
+    block: sar_if
+    req_ids: [REQ-sar_if-01, REQ-sar_if-02, REQ-sar_if-03, REQ-sar_if-04, REQ-sar_if-05, REQ-sar_if-06]
+    tool: xsim
+    command: rtl/tb/sar_if/run_sar_if_tb.sh
+    limits: {}
+    runtime_est: 1m
+    inputs: ["rtl/src/sar_if/*", "rtl/src/sync2/*", "rtl/tb/sar_if/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake
+
+  - id: rtl.spi_master.contract
+    block: spi_master
+    req_ids: [REQ-spi_master-01, REQ-spi_master-02, REQ-spi_master-03, REQ-spi_master-04, REQ-spi_master-05, REQ-spi_master-06]
+    tool: xsim
+    command: rtl/tb/spi_master/run_spi_master_tb.sh
+    limits: {}
+    runtime_est: 2m
+    inputs: ["rtl/src/spi_master/*", "rtl/src/sync2/*", "rtl/tb/spi_master/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake
+
+  - id: rtl.adc_sel.contract
+    block: adc_sel
+    req_ids: [REQ-adc_sel-01, REQ-adc_sel-02, REQ-adc_sel-03, REQ-adc_sel-04]
+    tool: xsim
+    command: rtl/tb/adc_sel/run_adc_sel_tb.sh
+    limits: {}
+    runtime_est: 30s
+    inputs: ["rtl/src/adc_sel/*", "rtl/src/sync2/*", "rtl/tb/adc_sel/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake
+
+  - id: rtl.dbg_mux.contract
+    block: dbg_mux
+    req_ids: [REQ-dbg_mux-01, REQ-dbg_mux-02, REQ-dbg_mux-03]
+    tool: xsim
+    command: rtl/tb/dbg_mux/run_dbg_mux_tb.sh
+    limits: {}
+    runtime_est: 30s
+    inputs: ["rtl/src/dbg_mux/*", "rtl/src/sync2/*", "rtl/tb/dbg_mux/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake
+
   - id: rtl.cv_cc.contract
     block: cv_cc
     req_ids: [REQ-cv_cc-01, REQ-cv_cc-02, REQ-cv_cc-03, REQ-cv_cc-05, REQ-cv_cc-06, REQ-cv_cc-07]

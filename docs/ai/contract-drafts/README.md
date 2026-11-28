@@ -10,9 +10,6 @@ files to `docs/contracts/`. From then on the runner requires a sim point for eve
 | regfile | [regfile.md](regfile.md) | answered 11-17; approve when its sim points land |
 | protect | [protect.md](protect.md) | answered 11-17; approve when its sim points land |
 | sar_if | [sar_if.md](sar_if.md) | rev 11-18 (D-20261118-sar-handshake): sar_clk pulse, sar_start level, CODE_XOR; 3 open (2 for Calvin: code mapping, DONE fall) |
-| spi_master | [spi_master.md](spi_master.md) | 4 open (ext ADC part, channel map) |
-| adc_sel | [adc_sel.md](adc_sel.md) | 2 open (defaults proposed) |
-| dbg_mux | [dbg_mux.md](dbg_mux.md) | 1 open (default proposed) |
 | core_top | [core_top.md](core_top.md) | rev 11-18: STATUS from block flags, removed registers, SAR pins; REQ-07/10 removed, REQ-11..13 new; 7 open |
 
 ## Revision 11-18

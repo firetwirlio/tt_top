@@ -27,6 +27,7 @@ class ExportTest(unittest.TestCase):
         self.addCleanup(self.scratch.cleanup)
         self.root = Path(self.scratch.name)
         for name in ("scripts/export.sh", "scripts/export_submission.py",
+                     "scripts/precheck.sh", "scripts/precheck_receipt.py",
                      "layout/tt_info_overrides.yaml", "layout/tt_template/project.v.in"):
             target = self.root / name
             target.parent.mkdir(exist_ok=True, parents=True)
@@ -69,6 +70,41 @@ class ExportTest(unittest.TestCase):
         (self.final / "harden-inputs.sha256").write_text(receipt)
         self.output_receipt()
 
+    def configure_fixture_precheck(self):
+        # Exercise the actual private entry point, receipt writer, and publisher with a
+        # throwaway tool pin. This stand-in only checks the paths and propagates failure.
+        tools = self.root / "build/tt-support-tools"
+        checker = tools / "precheck/precheck.py"
+        checker.parent.mkdir(parents=True)
+        checker.write_text(
+            "from pathlib import Path\nimport os, sys\n"
+            "gds = Path(sys.argv[2])\n"
+            "assert sys.argv[1::2] == ['--gds', '--tech']\n"
+            "assert gds.is_file() and gds.with_suffix('.v').is_file()\n"
+            "assert (gds.parent.parent / 'lef' / (gds.stem + '.lef')).is_file()\n"
+            "assert (gds.parent.parent / 'info.yaml').is_file()\n"
+            "sys.exit(int(os.environ.get('PRECHECK_FIXTURE_EXIT', 0)))\n")
+        for args in (["init", "-q"], ["add", "precheck/precheck.py"],
+                     ["-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                      "-c", "commit.gpgsign=false", "commit", "-qm", "Fixture checker"]):
+            subprocess.run(["git", *args], cwd=tools, check=True)
+        pin = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tools, text=True).strip()
+        interpreter = self.root / "build/precheck-venv/bin/python"
+        interpreter.parent.mkdir(parents=True)
+        interpreter.symlink_to(sys.executable)
+        versions = self.root / "env/versions.txt"
+        versions.write_text(f"PDK=sky130A\nTT_SUPPORT_TOOLS_SHA={pin}\n")
+        receipt = self.final / "harden-inputs.sha256"
+        lines = receipt.read_text().splitlines(keepends=True)
+        receipt.write_text("".join(f"{checksum(versions)}  env/versions.txt\n"
+                                   if line.endswith("  env/versions.txt\n") else line for line in lines))
+
+    def run_precheck(self, failure=False, tool_exit=0):
+        env = dict(os.environ, PRECHECK_FIXTURE_EXIT=str(tool_exit))
+        result = subprocess.run(["bash", "scripts/precheck.sh", TOP], cwd=self.root,
+                                env=env, text=True, capture_output=True)
+        self.assertEqual(result.returncode == 0, not failure, result.stdout + result.stderr)
+
     def output_receipt(self):
         names = (f"gds/{TOP}.gds", f"lef/{TOP}.lef", "metrics.json")
         out = "".join(f"{hashlib.sha256((self.final / name).read_bytes()).hexdigest()}  {name}\n"
@@ -91,6 +127,9 @@ class ExportTest(unittest.TestCase):
         info = (self.stage / "info.yaml").read_text()
         self.assertEqual(yaml.safe_load(info)["project"]["author"], "Owner")
         (self.public / "info.yaml").write_text("# owner comment\n" + info)
+        self.configure_fixture_precheck()
+        self.run_export()
+        self.run_precheck()
         for _ in range(2):
             self.run_export(True)
             manifest = (self.stage / "SHA256SUMS").read_text()
@@ -152,6 +191,45 @@ class ExportTest(unittest.TestCase):
         self.assertIn("fail the harden checks", self.run_export(True, 1).stderr)
         self.assertFalse((self.public / "gds").exists())
 
+    def test_publish_requires_matching_precheck(self):
+        self.passing_receipts()
+        self.run_export()
+        shutil.copy(self.stage / "info.yaml", self.public / "info.yaml")
+        self.assertIn("precheck", self.run_export(True, 1).stderr)
+        self.assertFalse((self.public / "gds").exists())
+        self.configure_fixture_precheck()
+        self.run_export()
+        self.run_precheck()
+        for key in ("gds", "lef", "template", "metadata"):
+            with self.subTest(changed=key):
+                paths = {"gds": self.final / "gds" / f"{TOP}.gds",
+                         "lef": self.final / "lef" / f"{TOP}.lef",
+                         "template": self.root / "layout/tt_template/project.v.in",
+                         "metadata": self.public / "info.yaml"}
+                path = paths[key]
+                original = path.read_bytes()
+                path.write_bytes(original + b"\n")
+                self.output_receipt()
+                self.assertIn("stale Tiny Tapeout precheck", self.run_export(True, 1).stderr)
+                self.assertFalse((self.public / "gds").exists())
+                path.write_bytes(original)
+                self.output_receipt()
+        # A colocated alternate LEF is preferred by the upstream tool. Its pass does
+        # not qualify the different LEF the installation would send to the shuttle.
+        self.run_export()
+        (self.stage / "gds" / f"{TOP}.lef").write_bytes(b"different abstract")
+        self.run_precheck()
+        self.assertIn("stale Tiny Tapeout precheck", self.run_export(True, 1).stderr)
+        self.run_precheck()
+        self.run_precheck(failure=True, tool_exit=3)
+        self.assertIn("precheck", self.run_export(True, 1).stderr)
+        self.run_precheck()
+        checker = self.root / "build/tt-support-tools/precheck/precheck.py"
+        checker.write_text("# modified cached checker\n")
+        self.run_precheck(failure=True)
+        self.assertIn("precheck", self.run_export(True, 1).stderr)
+        self.assertFalse((self.public / "gds").exists())
+
     def test_invalid_last_destination_preserves_previous_public_views(self):
         self.passing_receipts()
         self.run_export()
@@ -159,6 +237,8 @@ class ExportTest(unittest.TestCase):
         (self.public / "gds").mkdir()
         old_gds = self.public / f"gds/{TOP}.gds"
         old_gds.write_bytes(b"previous submission")
+        self.configure_fixture_precheck()
+        self.run_precheck()
         (self.public / "src/project.v").mkdir(parents=True)
         self.assertIn("Invalid destination", self.run_export(True, 1).stderr)
         self.assertEqual(old_gds.read_bytes(), b"previous submission")

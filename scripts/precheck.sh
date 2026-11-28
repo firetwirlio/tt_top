@@ -2,7 +2,8 @@
 # Run Tiny Tapeout's precheck locally on the exported GDS (default: the build/export dry run).
 #   scripts/precheck.sh [design] [export_dir]
 # Fetches tt-support-tools at the commit pinned in env/versions.txt into build/, installs its
-# Python requirements into build/precheck-venv, and runs precheck.py. Runs inside the container.
+# Python requirements into build/precheck-venv and runs precheck.py on a snapshot.
+# A successful run records the four checked file hashes for EXPORT_TO_TT=1.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 top="${1:-tt_um_cdbn_psu}"
@@ -24,7 +25,5 @@ if [ ! -x "$venv/bin/python" ]; then
     python3 -m venv "$venv"
     "$venv/bin/pip" install -q -r "$tools/precheck/requirements.txt"
 fi
-gds="$(realpath "$dir/gds/$top.gds")"
-cd "$tools/precheck"
-"../../../$venv/bin/python" precheck.py --gds "$gds" --tech "${PDK:-sky130A}"
+python3 scripts/precheck_receipt.py "$top" "$dir"
 echo "@@CHECK precheck.$top PASS"

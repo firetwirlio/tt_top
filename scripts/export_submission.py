@@ -1,6 +1,5 @@
 """Stage a Tiny Tapeout submission and verify any installation in the public checkout."""
 import fcntl
-from hashlib import sha256
 import os
 from pathlib import Path
 import re
@@ -9,6 +8,8 @@ import sys
 import tempfile
 
 import yaml
+
+from precheck_receipt import checksum, require_pass
 
 
 def stage(top, final, destination):
@@ -48,14 +49,6 @@ def stage(top, final, destination):
     stub.write_text(template.replace("PROJECT_TOP", top))
     shutil.copyfile(stub, destination / "gds" / f"{top}.v")
     return differences
-
-
-def checksum(path):
-    digest = sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def verify_harden(top, final, staged_hashes):
@@ -156,6 +149,7 @@ def export(top):
             raise ValueError("Public metadata disagrees with staged fields: " + ", ".join(differences)
                              + ". Review build/export/info.yaml and update the public metadata first.")
         verify_harden(top, final, hashes)
+        require_pass(top, hashes)
         install_verified(out, public, hashes)
         print(f"export: {top} verified in tt/ against {out}/SHA256SUMS")
     else:

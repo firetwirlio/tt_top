@@ -118,7 +118,7 @@ simpoints:
     command: python3 scripts/tests/test_export.py
     limits: {exit_only: true}
     runtime_est: 15s
-    inputs: ["scripts/export.sh", "scripts/export_submission.py", "scripts/tests/test_export.py", "scripts/harden_inputs.py", "scripts/check_harden.py", "verif/test_harden.py", "layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "layout/tt_template/project.v.in"]
+    inputs: ["scripts/export.sh", "scripts/export_submission.py", "scripts/precheck_receipt.py", "scripts/precheck.sh", "scripts/tests/test_export.py", "scripts/harden_inputs.py", "scripts/check_harden.py", "verif/test_harden.py", "layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "layout/tt_template/project.v.in"]
     set: quick
     owner: blake
 
@@ -151,7 +151,7 @@ simpoints:
     command: make -s export EXPORT_TO_TT=0 && make -s precheck
     limits: {min_checks: 1}
     runtime_est: 3m
-    inputs: ["layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "scripts/export.sh", "scripts/export_submission.py", "layout/tt_template/project.v.in", "tt", "scripts/precheck.sh"]
+    inputs: ["layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "scripts/export.sh", "scripts/export_submission.py", "layout/tt_template/project.v.in", "tt", "scripts/precheck.sh", "scripts/precheck_receipt.py", "env/versions.txt"]
     set: full
     owner: blake
 

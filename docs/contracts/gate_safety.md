@@ -1,6 +1,6 @@
 # Contract: gate_safety
 
-Status: **draft** (agent, Opus 5.5, 2026-10-28). Needs Blake's approval; safety logic is on the "straight to a human" list.
+Status: **approved** (Blake, 2026-11-18). A change now needs a decision record.
 Machine-readable copy: `gate_safety.yaml`.
 Sources: docs/architecture.md "Gate safety rules", "Pin map"; docs/plan/plan-revA.md "Scope" (gate safety path); root CLAUDE.md "Gate safety".
 
@@ -21,7 +21,7 @@ The last logic between the DPWM and the gate pins Q1..Q4 (uo[1..4]). It decides 
 | clear_kill, clear_ocp, clear_wdog | in | 1 each | W1C strobes from STATUS writes (one clk) |
 | q | out | 4 | Gate outputs Q1..Q4 to uo[1..4] |
 | fault_kill, fault_ocp, fault_wdog | out | 1 each | Sticky fault flags to STATUS |
-| fault_n | out | 1 | uo[7], low while any fault is latched |
+| fault_n | out | 1 | uo[7], low while any fault is latched, and low while `rst_n` = 0 |
 
 - `gate_allow = ena and rst_n and hw_kill_n_raw and ocp_n_raw and enable and not fault_latched`, where `fault_latched = fault_kill or fault_ocp or fault_wdog or fault_in`.
 - `q = pwm_q and gate_allow` (bitwise). This AND is the last logic before the pins; the asynchronous terms act without a clock.
@@ -31,7 +31,7 @@ The last logic between the DPWM and the gate pins Q1..Q4 (uo[1..4]). It decides 
 ## Requirements
 | ID | Requirement | Limit |
 |---|---|---|
-| REQ-gate_safety-01 | While `rst_n` = 0, `q` = 0000 for every `pwm_q`, with or without clock edges. | 0 cycles (combinational) |
+| REQ-gate_safety-01 | While `rst_n` = 0, `q` = 0000 and `fault_n` = 0 for every `pwm_q`, with or without clock edges. | 0 cycles (combinational) |
 | REQ-gate_safety-02 | While `ena` = 0, `q` = 0000 for every `pwm_q`, with or without clock edges. | 0 cycles |
 | REQ-gate_safety-03 | While `hw_kill_n_raw` = 0, `q` = 0000, with or without clock edges. | 0 cycles |
 | REQ-gate_safety-04 | While `ocp_n_raw` = 0, `q` = 0000, with or without clock edges. | 0 cycles |
@@ -39,7 +39,7 @@ The last logic between the DPWM and the gate pins Q1..Q4 (uo[1..4]). It decides 
 | REQ-gate_safety-06 | `q[0]` and `q[1]` (Q1/Q2) are never 1 at the same time, and neither are `q[3]` and `q[2]` (Q4/Q3), for any input sequence including `pwm_q` = 1111. If `pwm_q` asks for both switches of a leg, both outputs of that leg are 0. | 0 violations |
 | REQ-gate_safety-07 | `hw_kill_n_raw` low for at least 3 clk sets `fault_kill`; it stays set after the pin returns high, until `clear_kill`. | latched within 3 clk |
 | REQ-gate_safety-08 | `ocp_n_raw` low for at least 3 clk sets `fault_ocp`; sticky until `clear_ocp`. | latched within 3 clk |
-| REQ-gate_safety-09 | `q[0]` (Q1) or `q[2]` (Q3) high for more than `wdog_max` consecutive clk sets `fault_wdog` and forces `q` = 0000 on the next clk; sticky until `clear_wdog`. | trip at wdog_max + 1 clk, +-0 |
+| REQ-gate_safety-09 | `q[0]` (Q1) or `q[2]` (Q3) high for more than `wdog_max` consecutive clk sets `fault_wdog` and forces `q` = 0000 on the next clk; sticky until `clear_wdog`. `wdog_max` = 0 is not a 'disabled' value: a watched gate trips after 1 clk high. | trip at wdog_max + 1 clk, +-0 |
 | REQ-gate_safety-10 | While any fault is latched (`fault_kill`, `fault_ocp`, `fault_wdog` or `fault_in`), `q` = 0000 and `fault_n` = 0. | 0 cycles after the flag |
 | REQ-gate_safety-11 | A clear strobe for a flag whose cause is still active leaves the flag set. | 0 violations |
 | REQ-gate_safety-12 | With no fault and all enables high, `q` equals `pwm_q` (after the interlock), with no added latency. | 0 cycles |
@@ -50,7 +50,8 @@ The last logic between the DPWM and the gate pins Q1..Q4 (uo[1..4]). It decides 
 - The unlock sequence and STATUS register (regfile).
 - Board-level protection (HS/LS driver interlock, hardware OCP latch): required on the board regardless (power-system.md Safety).
 
-## Answered questions (Blake, 2026-11-17)
+## Answered questions (Blake, 2026-11-17 and 2026-11-18)
+- 11-18: `fault_n` = 0 while in reset (REQ-01). `wdog_max` = 0 trips immediately; the watchdog has no off value (REQ-09).
 - Q1. Overlap on `pwm_q`: both switches of the leg are forced low (REQ-06). A sim point should still catch it as a DPWM bug.
 - Q2. `ocp_n_raw` gates the outputs combinationally (REQ-04), as in architecture rule 5. This is the simpler option: one more term in the same AND as `gate_allow`.
 - Q3. The watchdog covers only Q1 and Q3, the switching active devices, each with its own counter compared with the same `wdog_max` (REQ-09). Q2 and Q4 are exempt because dpwm holds the complementary switch on for the whole period at d = 0.

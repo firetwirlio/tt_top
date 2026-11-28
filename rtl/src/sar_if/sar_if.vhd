@@ -1,4 +1,4 @@
--- On-chip SAR handshake, channel 0 (Vout) only (draft contract: docs/ai/contract-drafts/sar_if.md,
+-- On-chip SAR handshake, channel 0 (Vout) only (contract: docs/contracts/sar_if.md,
 -- D-20261118-sar-handshake).
 --
 -- sar_start (the SAR ENABLE) is a registered copy of ch_en0. sar_clk (the SAR CKS) is a

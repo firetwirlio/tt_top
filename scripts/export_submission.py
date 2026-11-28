@@ -11,10 +11,9 @@ import tempfile
 import yaml
 
 
-def stage(top, destination):
+def stage(top, final, destination):
     if not re.fullmatch(r"tt_um_[a-zA-Z0-9_]+", top):
         raise ValueError(f"Invalid TT top name: {top}")
-    final = Path("layout/digital") / top / "runs" / os.getenv("RUN_TAG", "latest") / "final"
     for kind in ("gds", "lef"):
         name = Path(kind) / f"{top}.{kind}"
         source = final / name
@@ -59,14 +58,91 @@ def checksum(path):
     return digest.hexdigest()
 
 
+def verify_harden(top, final, staged_hashes):
+    from check_harden import check
+    from harden_inputs import inputs
+
+    for name in ("harden-inputs.sha256", "harden-outputs.sha256"):
+        if not (final / name).is_file():
+            raise ValueError(f"Missing successful harden receipt: {final / name}")
+    config = Path("layout/digital") / top / "config.yaml"
+    source_list = config.with_name("sources.txt")
+    if source_list.exists():
+        sources = [Path(line.strip()) for line in source_list.read_text().splitlines()
+                   if line.strip() and not line.lstrip().startswith("#")]
+    else:
+        sources = sorted((Path("rtl/src") / top).rglob("*.vhd"))
+    netlist = Path("build/harden") / top / f"{top}.v"
+    expected_inputs = inputs(config, sources, netlist) + [netlist]
+    output_paths = [Path("gds") / f"{top}.gds", Path("lef") / f"{top}.lef", Path("metrics.json")]
+    # Recompute the complete recipe and the exact output set. A truncated or stale receipt
+    # cannot pass by simply omitting a modified file. Paths are relative to their producer.
+    current_inputs = "".join(f"{checksum(path)}  {path.as_posix()}\n" for path in expected_inputs)
+    if current_inputs != (final / "harden-inputs.sha256").read_text():
+        raise ValueError("Harden input receipt differs from current design inputs or netlist")
+    current_outputs = {path: checksum(final / path) for path in output_paths}
+    receipt = "".join(f"{digest}  {path.as_posix()}\n" for path, digest in current_outputs.items())
+    if receipt != (final / "harden-outputs.sha256").read_text():
+        raise ValueError("Harden output receipt differs from routed GDS, LEF or metrics")
+    for path in output_paths[:2]:
+        if staged_hashes[path] != current_outputs[path]:
+            raise ValueError(f"Staged view differs from passing harden view: {path}")
+    if not check(final, top):
+        raise ValueError("Current routed views or metrics fail the harden checks")
+
+
+def install_verified(staged, public, hashes):
+    views = [path for path in hashes if path.parts[0] in ("gds", "lef", "src")]
+    # Human-curated files and all target types must be valid before replacing the first view.
+    for path, expected in hashes.items():
+        target = public / path
+        if path not in views:
+            if checksum(target) != expected:
+                raise ValueError(f"Public file changed while staging: {path}")
+        elif (target.parent.is_symlink() or (target.parent.exists() and not target.parent.is_dir())
+              or target.is_symlink() or (target.exists() and not target.is_file())):
+            raise ValueError(f"Invalid destination for public view: {path}")
+
+    with tempfile.TemporaryDirectory(prefix=".export-", dir=public) as work:
+        next_dir, backup = Path(work) / "next", Path(work) / "previous"
+        for path in views:
+            target = public / path
+            target.parent.mkdir(exist_ok=True)
+            copy = next_dir / path
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(staged / path, copy)
+            if checksum(copy) != hashes[path]:
+                raise ValueError(f"Installation copy differs from staged view: {path}")
+            if target.exists():
+                previous = backup / path
+                previous.parent.mkdir(parents=True, exist_ok=True)
+                os.link(target, previous)
+        installed = []
+        try:
+            for path in views:
+                (next_dir / path).replace(public / path)
+                installed.append(path)
+            for path, expected in hashes.items():
+                if checksum(public / path) != expected:
+                    raise ValueError(f"Public export failed checksum verification: {path}")
+        except (OSError, ValueError):
+            for path in reversed(installed):
+                if (backup / path).exists():
+                    (backup / path).replace(public / path)
+                else:
+                    (public / path).unlink()
+            raise
+
+
 def export(top):
     build = Path("build")
     out = build / "export"
     public = Path("tt")
+    final = Path("layout/digital") / top / "runs" / os.getenv("RUN_TAG", "latest") / "final"
     with tempfile.TemporaryDirectory(dir=build) as work:
         candidate = Path(work) / "stage"
         candidate.mkdir()
-        differences = stage(top, candidate)
+        differences = stage(top, final, candidate)
         hashes = {path.relative_to(candidate): checksum(path)
                   for path in sorted(candidate.rglob("*")) if path.is_file()}
         manifest = "".join(f"{value}  {path.as_posix()}\n" for path, value in hashes.items())
@@ -79,22 +155,8 @@ def export(top):
         if differences:
             raise ValueError("Public metadata disagrees with staged fields: " + ", ".join(differences)
                              + ". Review build/export/info.yaml and update the public metadata first.")
-        # info.yaml and docs/ are owner-curated. Compare them before changing any public files.
-        for path, expected in hashes.items():
-            if path.parts[0] in ("docs", "info.yaml") and checksum(public / path) != expected:
-                raise ValueError(f"Public file changed while staging: {path}")
-        for path in hashes:
-            if path.parts[0] not in ("gds", "lef", "src"):
-                continue
-            target = public / path
-            target.parent.mkdir(exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=target.parent) as work:
-                copy = Path(work) / target.name
-                shutil.copyfile(out / path, copy)
-                copy.replace(target)
-        for path, expected in hashes.items():
-            if checksum(public / path) != expected:
-                raise ValueError(f"Public export failed checksum verification: {path}")
+        verify_harden(top, final, hashes)
+        install_verified(out, public, hashes)
         print(f"export: {top} verified in tt/ against {out}/SHA256SUMS")
     else:
         print(f"export: {top} staged in {out}/ (checksums: {out}/SHA256SUMS)")

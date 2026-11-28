@@ -143,7 +143,7 @@ status branch (generated, never merged into main)
 
 ## Release to TT
 1. PR merged to main after passing `make full`.
-2. Orchestrator re-runs `make full` on main, then `make export`. Review the staged `build/export/info.yaml` and the datasheet from the public checkout. Human-curated public metadata must already match the candidate fields. `EXPORT_TO_TT=1 make export` installs the generated views and verifies every staged digest against the public files. From the public checkout, `shasum -a 256 -c ../build/export/SHA256SUMS` repeats that comparison. The orchestrator pushes a branch to the public tt repo, opens a PR there (Blake's local git login, no stored token). This export step is the only thing allowed to write `tt/`.
+2. Orchestrator re-runs `make full` on main, then `make export`. Review the staged `build/export/info.yaml` and the datasheet from the public checkout. Human-curated public metadata must already match the candidate fields. `EXPORT_TO_TT=1 make export` checks the passed run’s input and output SHA-256 receipts and re-evaluates its physical metrics. It then installs the generated views and verifies every staged digest against the public files. From the public checkout, `shasum -a 256 -c ../build/export/SHA256SUMS` repeats that comparison. The orchestrator pushes a branch to the public tt repo, opens a PR there (Blake's local git login, no stored token). This export step is the only thing allowed to write `tt/`.
 3. TT's own gds/precheck workflow runs on that PR (free, public repo).
 4. Human merges the tt PR (this is the human tapeout gate).
 5. Orchestrator bumps the `tt/` submodule pointer in main via PR.

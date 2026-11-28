@@ -117,8 +117,8 @@ simpoints:
     tool: python
     command: python3 scripts/tests/test_export.py
     limits: {exit_only: true}
-    runtime_est: 5s
-    inputs: ["scripts/export.sh", "scripts/export_submission.py", "scripts/tests/test_export.py", "layout/tt_info_overrides.yaml", "layout/tt_template/project.v.in"]
+    runtime_est: 15s
+    inputs: ["scripts/export.sh", "scripts/export_submission.py", "scripts/tests/test_export.py", "scripts/harden_inputs.py", "scripts/check_harden.py", "verif/test_harden.py", "layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "layout/tt_template/project.v.in"]
     set: quick
     owner: blake
 

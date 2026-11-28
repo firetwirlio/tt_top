@@ -1,18 +1,24 @@
 """Exercise the public export boundary with throwaway, non-manufacturable fixtures."""
 from pathlib import Path
 import hashlib
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
 TOP = "tt_um_cdbn_psu"
+sys.path.insert(0, str(ROOT / "verif"))
+sys.path.insert(0, str(ROOT / "scripts"))
+from test_harden import write_fixture_files  # noqa: E402
+from export_submission import checksum, install_verified  # noqa: E402
 
 
 class ExportTest(unittest.TestCase):
@@ -31,10 +37,7 @@ class ExportTest(unittest.TestCase):
         (self.public / "docs/diagram.png").write_bytes(b"Fixture illustration")
         (self.public / "info.yaml").write_text("project: {top_module: tt_um_example, author: Owner}\n")
         self.final = self.root / "layout/digital" / TOP / "runs/latest/final"
-        for view in ("gds", "lef"):
-            directory = self.final / view
-            directory.mkdir(parents=True)
-            (directory / f"{TOP}.{view}").write_text("Synthetic test fixture only\n")
+        write_fixture_files(self.final)
         self.stage = self.root / "build/export"
 
     def run_export(self, publish=False, expected=0):
@@ -45,6 +48,33 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(run.returncode, expected, run.stdout + run.stderr)
         return run
 
+    def passing_receipts(self):
+        # Use the production input walker on the real candidate tree. Copy its selected
+        # files into the fixture unchanged, and add a clearly synthetic generated netlist.
+        cfg = Path("layout/digital") / TOP / "config.yaml"
+        sources = [line.strip() for line in (ROOT / cfg.with_name("sources.txt")).read_text().splitlines()
+                   if line.strip() and not line.lstrip().startswith("#")]
+        netlist = Path("build/harden") / TOP / f"{TOP}.v"
+        receipt = subprocess.check_output([sys.executable, "scripts/harden_inputs.py", cfg, netlist,
+                                           *sources], text=True, cwd=ROOT)
+        for line in receipt.splitlines():
+            name = line.split("  ", 1)[1]
+            destination = self.root / name
+            destination.parent.mkdir(exist_ok=True, parents=True)
+            shutil.copy(ROOT / name, destination)
+        generated = self.root / netlist
+        generated.parent.mkdir(parents=True)
+        generated.write_text("synthetic netlist\n")
+        receipt += f"{hashlib.sha256(generated.read_bytes()).hexdigest()}  {netlist.as_posix()}\n"
+        (self.final / "harden-inputs.sha256").write_text(receipt)
+        self.output_receipt()
+
+    def output_receipt(self):
+        names = (f"gds/{TOP}.gds", f"lef/{TOP}.lef", "metrics.json")
+        out = "".join(f"{hashlib.sha256((self.final / name).read_bytes()).hexdigest()}  {name}\n"
+                      for name in names)
+        (self.final / "harden-outputs.sha256").write_text(out)
+
     def test_mismatch_rejects_publish_before_copy(self):
         before = (self.public / "info.yaml").read_bytes()
         result = self.run_export(True, 1)
@@ -54,6 +84,7 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(yaml.safe_load((self.stage / "info.yaml").read_text())["project"]["top_module"], TOP)
 
     def test_approved_public_copy_matches_manifest_on_repeat(self):
+        self.passing_receipts()
         self.run_export()
         self.assertFalse((self.public / "src").exists())
         # A human can keep formatting and unrelated fields in the approved public metadata.
@@ -73,6 +104,67 @@ class ExportTest(unittest.TestCase):
                                          f"lef/{TOP}.lef", "docs/info.md", "docs/diagram.png", "info.yaml"})
             self.assertIn(f"module {TOP} (", (self.public / "src/project.v").read_text())
             self.assertTrue((self.public / "info.yaml").read_text().startswith("# owner comment"))
+
+    def test_refuse_unverified_harden_even_with_approved_metadata(self):
+        self.passing_receipts()
+        self.run_export()
+        shutil.copy(self.stage / "info.yaml", self.public / "info.yaml")
+        for name in ("harden-inputs.sha256", "harden-outputs.sha256"):
+            path = self.final / name
+            original = path.read_bytes()
+            path.unlink()
+            self.assertIn("Missing successful harden receipt", self.run_export(True, 1).stderr)
+            path.write_bytes(original)
+        for path in (self.final / "harden-inputs.sha256", self.final / "harden-outputs.sha256",
+                     self.final / "gds" / f"{TOP}.gds", self.final / "lef" / f"{TOP}.lef",
+                     self.final / "metrics.json", self.root / "rtl/regmap/gen/regmap_pkg.vhd",
+                     self.root / "build/harden" / TOP / f"{TOP}.v"):
+            original = path.read_bytes()
+            path.write_bytes(original + b"changed\n")
+            self.assertIn("receipt differs", self.run_export(True, 1).stderr)
+            path.write_bytes(original)
+        metrics_file = self.final / "metrics.json"
+        metrics = json.loads(metrics_file.read_text())
+        metrics["design__max_slew_violation__count"] = 134
+        metrics_file.write_text(json.dumps(metrics))
+        self.output_receipt()  # even a matching receipt cannot override failed checks
+        self.assertIn("fail the harden checks", self.run_export(True, 1).stderr)
+        self.assertFalse((self.public / "gds").exists())
+
+    def test_invalid_last_destination_preserves_previous_public_views(self):
+        self.passing_receipts()
+        self.run_export()
+        shutil.copy(self.stage / "info.yaml", self.public / "info.yaml")
+        (self.public / "gds").mkdir()
+        old_gds = self.public / f"gds/{TOP}.gds"
+        old_gds.write_bytes(b"previous submission")
+        (self.public / "src/project.v").mkdir(parents=True)
+        self.assertIn("Invalid destination", self.run_export(True, 1).stderr)
+        self.assertEqual(old_gds.read_bytes(), b"previous submission")
+        self.assertFalse((self.public / f"lef/{TOP}.lef").exists())
+
+    def test_failed_late_install_restores_replaced_views(self):
+        staged = self.root / "staged"
+        views = [Path(f"gds/{TOP}.gds"), Path(f"lef/{TOP}.lef"), Path("src/project.v")]
+        for path in views:
+            (staged / path).parent.mkdir(parents=True)
+            (staged / path).write_bytes(b"new content")
+        old_gds = self.public / views[0]
+        old_gds.parent.mkdir()
+        old_gds.write_bytes(b"previous content")
+        hashes = {path: checksum(staged / path) for path in views}
+        replace = Path.replace
+
+        def fail_last(source, target):
+            if target == self.public / "src/project.v":
+                raise OSError("injected installation failure")
+            return replace(source, target)
+
+        with patch.object(Path, "replace", fail_last), self.assertRaisesRegex(OSError, "injected"):
+            install_verified(staged, self.public, hashes)
+        self.assertEqual(old_gds.read_bytes(), b"previous content")
+        self.assertFalse((self.public / views[1]).exists())
+        self.assertFalse((self.public / views[2]).exists())
 
     def test_missing_or_empty_views_preserve_public_copy(self):
         self.run_export()

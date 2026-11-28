@@ -46,6 +46,16 @@ else
 	scripts/lint.sh
 endif
 
+# Run the independent SAR interface timing probe with host GHDL.
+GHDL ?= ghdl
+.PHONY: sar-settling
+sar-settling: ## Sweep the SAR data-to-DONE timing at 50 MHz
+	mkdir -p build/sar-settling
+	cd build/sar-settling && "$(GHDL)" -a --std=08 ../../rtl/regmap/gen/regmap_pkg.vhd \
+	    ../../rtl/src/sync2/sync2.vhd ../../rtl/src/sar_if/sar_if.vhd ../../verif/sar_if/tb_sar_settling.vhd
+	cd build/sar-settling && "$(GHDL)" -e --std=08 tb_sar_settling
+	cd build/sar-settling && "$(GHDL)" -r --std=08 tb_sar_settling --assert-level=error
+
 regmap: ## Regenerate regmap views from regmap.yaml; fail if they differ from git
 	$(PY) scripts/regmap_gen.py
 	@if ! git diff --quiet -- rtl/regmap/gen || [ -n "$$(git ls-files --others --exclude-standard rtl/regmap/gen)" ]; then \

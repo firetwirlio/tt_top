@@ -1,0 +1,19 @@
+# Proposed SAR data settling envelope
+
+**Status:** Proposed addition to REQ-sar_if-03. Blake and Calvin own approval.
+
+The current draft assumes the data are stable by the rising edge of DONE. The macro latches its output word on DONE. In a macro-only SKY130A extraction at 1.8 V, the final toggling data bit crossed half-supply after DONE. The 10-point input sweep covered 0.70–1.65 V.
+
+| Process and temperature | Observed final bit lag |
+|---|---|
+| Typical, 27 °C | 0.469–0.561 ns |
+| Fast, −40 °C | 0.326–0.394 ns |
+| Slow, 125 °C | 0.676–0.761 ns |
+
+These measurements used the SAR GDS at analog revision `190a938` (SHA-256 `dd17196e08ceed7b478e13d767f592d9c0e9b53c75e625c74904634432573970`), 320 ns conversion clock low, 5 µs between conversions, and 50% VDD thresholds. The slow-corner range uses the tighter integration run.
+
+**Proposed simulation assumption.** At the `sar_if` raw inputs, allow individual data bits to settle as late as 1 ns after the rising edge of DONE and hold the word through capture. Keep the draft’s DONE synchronization, output mapping and four-clock capture deadline. The 1 ns value rounds up the sampled macro observations for a regression at 50 MHz. It is a candidate input to verification.
+
+**Digital regression.** Run `make sar-settling` with GHDL on PATH. The probe alternates 0x5A and 0xA5, reverses the order of individual bit transitions, and staggers them across the 0–1 ns envelope. It sweeps DONE around the entire 20 ns clock period in 1 ps increments, including cases where data crosses the next clock edge. Each conversion must publish one valid cycle and the complete transformed word within four clocks. The expected count is 40,000. Coincident transitions follow the HDL simulator’s event ordering.
+
+**Physical closure.** The macro result excludes external routing and receiver load. Before approving a physical bound, characterize earlier/later data and DONE arrivals at the synchronizer input pins across the agreed process, supply, temperature and load range. Include path skew, setup/hold aperture and uncertainty, and review synchronizer implementation and metastability reliability separately. Assign any routed limit and signoff disposition through the normal contract review.

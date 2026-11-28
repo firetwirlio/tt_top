@@ -28,7 +28,7 @@ def write_fixture_files(final):
     values.update(dict.fromkeys(VALUES.values(), 1))
     (final / "metrics.json").write_text(json.dumps(values))
     pins = []
-    for net, start, end in [("VDPWR", "154.0", "155.2"), ("VGND", "160", "163")]:
+    for net, start, end in [("VDPWR", "154.0", "157"), ("VGND", "160", "163")]:
         pins.append(f"PIN {net}\n  PORT\n    LAYER met4 ;\n    RECT {start} 0 {end} 225.76 ;\n  END\nEND {net}")
     lef = final / "lef" / f"{DESIGN}.lef"
     lef.write_text(f"MACRO {DESIGN}\nSIZE 334.88 BY 225.76 ;\n" + "\n".join(pins) + f"\nEND {DESIGN}\n")
@@ -67,10 +67,14 @@ def main():
         work = Path(temporary)
         env = copy_runner_fixture(work)
         final = work / "fixture"
-        for case in ("valid", "wrong_layer", "missing_lef", "slew", "wrong_top", "mixed_layers",
+        for case in ("valid", "extra_valid", "wrong_layer", "missing_lef", "slew", "wrong_top", "mixed_layers",
+                     "swapped_anchors", "overlap", "touching", "partial_anchor",
                      "short_stripe", "thin_stripe", "missing_gds", "missing_metric", "bad_numeric"):
             lef = write_fixture_files(final)
-            if case == "wrong_layer":
+            if case == "extra_valid":
+                text = lef.read_text().replace("157 225.76 ;", "157 225.76 ;\n    RECT 194 0 195.6 225.76 ;")
+                lef.write_text(text.replace("163 225.76 ;", "163 225.76 ;\n    RECT 213.435 0 215.035 225.76 ;"))
+            elif case == "wrong_layer":
                 lef.write_text(lef.read_text().replace("LAYER met4", "LAYER met1"))
             elif case == "missing_lef":
                 lef.unlink()
@@ -78,10 +82,22 @@ def main():
                 lef.write_text(lef.read_text().replace(DESIGN, "decoy"))
             elif case == "mixed_layers":
                 lef.write_text(lef.read_text().replace("  END", "    LAYER met3 ; RECT 160 0 163 225 ;\n  END", 1))
+            elif case == "swapped_anchors":
+                text = lef.read_text().replace("154.0 0 157", "SAVED")
+                lef.write_text(text.replace("160 0 163", "154.0 0 157").replace("SAVED", "160 0 163"))
+            elif case in ("overlap", "touching"):
+                # Both nominal SAR stripes remain correct. An extra digital-region
+                # VDPWR stripe intersects (or just touches) another VGND stripe.
+                start = "194.8" if case == "overlap" else "195.6"
+                text = lef.read_text().replace("157 225.76 ;", "157 225.76 ;\n    RECT 194 0 195.6 225.76 ;")
+                lef.write_text(text.replace("163 225.76 ;", f"163 225.76 ;\n    RECT {start} 0 197 225.76 ;"))
+            elif case == "partial_anchor":
+                # A legal 1.2 µm TT stripe cannot substitute for the full 3 µm SAR hookup.
+                lef.write_text(lef.read_text().replace("154.0 0 157", "154.0 0 155.2"))
             elif case == "short_stripe":
                 lef.write_text(lef.read_text().replace("163 225.76", "163 215"))
             elif case == "thin_stripe":
-                lef.write_text(lef.read_text().replace("155.2", "155.199"))
+                lef.write_text(lef.read_text().replace("154.0 0 157", "154.0 0 155.199"))
             elif case == "missing_gds":
                 (final / "gds" / f"{DESIGN}.gds").unlink()
             elif case in ("slew", "missing_metric", "bad_numeric"):
@@ -95,11 +111,11 @@ def main():
                     del values[ZERO_METRICS["drc_klayout"]]
                 metrics.write_text(json.dumps(values))
 
-            expected = case == "valid"
+            expected = case in ("valid", "extra_valid")
             direct = invoke([sys.executable, ROOT / "scripts/check_harden.py", final, DESIGN], cwd=work)
             if (direct.returncode == 0) != expected or (" FAIL" in direct.stdout) == expected:
                 raise AssertionError(f"{case} direct:\n{direct.stdout}")
-            if case in ("valid", "wrong_layer", "missing_lef", "slew"):
+            if case in ("valid", "wrong_layer", "missing_lef", "slew", "swapped_anchors", "touching"):
                 result = invoke(["make", "-s", "USE_CONTAINER=0", "full"], cwd=work, env=env)
                 if (result.returncode == 0) != expected:
                     raise AssertionError(f"{case} make full:\n{result.stdout}")

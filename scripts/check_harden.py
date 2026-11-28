@@ -37,14 +37,15 @@ def named_block(text, kind, name):
     return blocks[0]
 
 
-def valid_stripe(macro, net, width, height):
+def stripe_rectangles(macro, net, width, height):
     block = named_block(macro, "PIN", net)
     ports = re.findall(r"^[ \t]*PORT\s*$([\s\S]*?)^[ \t]*END[ \t]*$", block, re.MULTILINE)
     if not ports or len(ports) != len(re.findall(r"\bPORT\b", block)):
-        return False
+        raise ValueError(f"{net}: missing or incomplete PORT")
+    shapes = []
     for port in ports:
         layer = None
-        rectangles = 0
+        before = len(shapes)
         for statement in port.split(";"):
             words = statement.split()
             if not words:
@@ -55,14 +56,14 @@ def valid_stripe(macro, net, width, height):
                 x0, y0, x1, y1 = map(Decimal, words[1:])
                 if not (0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height
                         and x1 - x0 >= Decimal("1.2") and y0 <= 10 and y1 >= height - 10):
-                    return False
-                rectangles += 1
+                    raise ValueError(f"{net}: invalid stripe dimensions {words[1:]}")
+                shapes.append((x0, y0, x1, y1))
             else:
                 # Magic pin-only LEFs use rectangles. An unrecognized shape is unverified.
-                return False
-        if not rectangles:
-            return False
-    return True
+                raise ValueError(f"{net}: missing or unsupported met4 stripe geometry")
+        if len(shapes) == before:
+            raise ValueError(f"{net}: empty PORT")
+    return shapes
 
 
 def check(final, design):
@@ -97,11 +98,28 @@ def check(final, design):
         for net in ("vdpwr", "vgnd"):
             report(f"stripes_{net}", False, str(error))
     else:
+        shapes = {}
         for net in ("VDPWR", "VGND"):
             try:
-                report(f"stripes_{net.lower()}", valid_stripe(macro, net, width, height))
+                shapes[net] = stripe_rectangles(macro, net, width, height)
+                if design == "tt_um_cdbn_psu":
+                    # The pinned SAR LEF has VPWR at 154..157 and VGND at 160..163 µm.
+                    # u_sar is at x=0, orientation N. pdn_cfg.tcl extends these exact
+                    # met4 strips from die bottom to top on the corresponding top pins.
+                    left, right = {"VDPWR": (154, 157), "VGND": (160, 163)}[net]
+                    if not any(x0 <= left and right <= x1 and y0 == 0 and y1 == height
+                               for x0, y0, x1, y1 in shapes[net]):
+                        raise ValueError(f"{net}: missing full-height SAR power connection at x={left}..{right}")
+                report(f"stripes_{net.lower()}", True)
             except (ValueError, InvalidOperation) as error:
                 report(f"stripes_{net.lower()}", False, str(error))
+        if "VDPWR" in shapes and "VGND" in shapes:
+            # Touching met4 rectangles are electrically connected even when the overlap
+            # has zero area. Check the digital-region stripes as well as the SAR pair.
+            touches = any(px0 <= gx1 and gx0 <= px1 and py0 <= gy1 and gy0 <= py1
+                          for px0, py0, px1, py1 in shapes["VDPWR"]
+                          for gx0, gy0, gx1, gy1 in shapes["VGND"])
+            report("stripes_isolated", not touches, "VDPWR and VGND must be disjoint")
     return not failures
 
 

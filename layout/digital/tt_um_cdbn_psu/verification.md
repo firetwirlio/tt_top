@@ -2,6 +2,8 @@
 
 The hardening configuration selects the digital candidate’s obstruction list in `config.yaml` and the SAR GDS, LEF and connectivity SPICE recorded in `sar-views.sha256`. Changing the selected abstract requires reviewing the keepouts and updating the hashes with the corresponding routing evidence.
 
+The output LEF checker requires a full-height VDPWR strap covering x = 154–157 µm and a full-height VGND strap covering x = 160–163 µm. These align with the pinned SAR LEF at the selected placement. The checker also rejects touching or overlapping met4 rectangles on the two different supplies, including the stripes in the digital region.
+
 Run `make harden` in the pinned environment. The final run directory contains `harden-inputs.sha256` recording the configured physical views, constraints, synthesis sources and netlist, and build scripts. From the repository root, `sha256sum -c layout/digital/tt_um_cdbn_psu/runs/latest/final/harden-inputs.sha256` checks them against a working tree with its generated netlist. After a passing harden, run `sha256sum -c harden-outputs.sha256` from that final directory to verify its GDS, LEF and metrics. Preserve the routed netlist, parasitics, resolved flow configuration and reports with those manifests for the release. A checksum establishes file identity.
 
 To recheck an existing run, use `python3 scripts/check_harden.py layout/digital/tt_um_cdbn_psu/runs/latest/final tt_um_cdbn_psu`. The command exits nonzero on failed metrics or missing/invalid views. It checks the selected top macro’s two power pins against the met4 rectangular stripe rule. The Tiny Tapeout precheck and full-top DRC/LVS run separately.

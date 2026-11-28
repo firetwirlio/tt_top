@@ -8,3 +8,5 @@ Handoff notes for the SAR ADC block (sar_adc_wrap), kept with the layout.
 - [info-md-analog-draft.md](info-md-analog-draft.md): draft analog sections for tt/docs/info.md (how it works, how to test, external hardware, credits).
 
 The block files themselves (GDS, netlist, rebuild cells) are on branch calvin/sar-front-end. See also issue #6 and decision D-20261118-sar-macro-source.
+
+The reference for this handoff uses six SKY130 `cap_mim_m3_1` units, each 14 × 30 µm, in parallel. The first device terminal connects to `vref` and the second connects to `vss`. The layout generator records 856.72 fF per unit, or about 5.14 pF total. Both `analog/xschem/sar/sar_ref.sch` and `layout/spice/sar_adc_wrap.spice` describe this implementation. The divider consists of two `res_xhigh_po_0p35` devices with lengths 2.07 µm from VDD to the reference and 4.10 µm from the reference to ground, both with ground-connected bulk. Preserve the cold-corner qualification in the November 18 handoff when using the schematic for simulation.

@@ -65,6 +65,19 @@ else
 	done | sed 's/^.*(report note): \(@@CHECK .*\)$$/\1/'
 endif
 
+.PHONY: sar-ownership
+sar-ownership: ## Prove a published SAR code has a post-launch DONE edge
+ifeq ($(USE_CONTAINER),1)
+	$(CTR) make USE_CONTAINER=0 sar-ownership
+else
+	mkdir -p build/sar-ownership
+	cd build/sar-ownership && "$(GHDL)" --synth --std=08 --out=verilog \
+	    ../../rtl/regmap/gen/regmap_pkg.vhd ../../rtl/src/sync2/sync2.vhd \
+	    ../../rtl/src/sar_if/sar_if.vhd -e sar_if > dut.v
+	cd build/sar-ownership && yosys -Q -q -l proof.log -s ../../verif/sar_if/ownership.ys
+	@echo "@@CHECK sar_if.post_launch_done PASS"
+endif
+
 regmap: ## Regenerate regmap views from regmap.yaml; fail if they differ from git
 	$(PY) scripts/regmap_gen.py
 	@if ! git diff --quiet -- rtl/regmap/gen || [ -n "$$(git ls-files --others --exclude-standard rtl/regmap/gen)" ]; then \

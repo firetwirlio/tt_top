@@ -1,0 +1,11 @@
+read_verilog dut.v
+read_verilog -formal -sv ../../verif/sar_if/ownership.sv
+prep -top ownership -flatten
+async2sync
+chformal -lower
+opt_clean
+
+# Every published code needs a DONE rise sampled after the most recent CKS launch.
+sat -seq 5 -set-init-zero -prove-asserts -tempinduct -maxsteps 16 -verify
+# A dead interface would satisfy the implication. Require a reachable valid.
+sat -seq 10 -set-init-zero -prove valid 0 -prove-skip 9 -falsify

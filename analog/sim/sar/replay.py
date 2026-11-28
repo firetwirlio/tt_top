@@ -1,0 +1,174 @@
+"""Extract the actual ADC macro and check its conversion waveform. Run via make sar-pex."""
+import argparse
+import csv
+import hashlib
+import json
+import os
+from pathlib import Path
+from shutil import copyfile
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+GDS = ROOT / "layout/gds/sar_adc_wrap.gds"
+CORNERS = {"tt": 27, "ff": -40, "ss": 125}
+VOLTAGES = (0.80, 1.60, 0.70, 1.20, 1.45, 1.55, 1.60)
+PINS = {"VPWR": "dd", "VGND": "0", "in_vout": "ip", "in_iout": "0",
+        "sar_start": "en", "sar_ch": "0", "sar_clk": "cks", "sar_done": "done",
+        **{f"sar_data[{i}]": f"d{i}" for i in range(8)}}
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def run(args, work, log, env):
+    with (work / log).open("w") as stream:
+        subprocess.run(args, cwd=work, env=env, stdout=stream, stderr=subprocess.STDOUT, check=True)
+
+
+def parse_pex(path):
+    lines = re.sub(r"\n\+\s*", " ", path.read_text()).splitlines()
+    signature, = [line.split()[2:] for line in lines if line.startswith(".subckt sar_flat ")]
+    if len(signature) != len(PINS) or set(signature) != PINS.keys():
+        raise ValueError(f"Unexpected SAR macro pins: {signature}")
+    # The two xhigh poly divider resistors share the internal reference node and a bulk rail.
+    resistors = [line.split() for line in lines
+                 if " sky130_fd_pr__res_xhigh_po_0p35 " in line and line.startswith("X")]
+    if len(resistors) != 2:
+        raise ValueError("Cannot identify the extracted reference divider")
+    shared = (set(resistors[0][1:4]) & set(resistors[1][1:4])) - {"VPWR", "VGND"}
+    ref, = shared
+    # The Magic import and export lambda must agree. Device lengths were off by
+    # 0.16 µm when the 5 nm layout was exported in a fresh 10 nm session.
+    lengths = sorted(float(next(w[2:] for w in words if w.startswith("l=")))
+                     for words in resistors)
+    if lengths != [2.07, 4.1]:
+        raise ValueError(f"Reference resistor lengths disagree with the layout view: {lengths}")
+    caps = sum(bool(re.match(r"^C\d+\s", line)) for line in lines)
+    if not caps:
+        raise ValueError("Expected explicit extracted capacitors; check extraction settings")
+    return " ".join(PINS[p] for p in signature), ref, caps
+
+
+def write_deck(work, models, corner, pinlist, ref):
+    # Start each new input transition one microsecond after the previous conversion edge.
+    steps = [f"0 {VOLTAGES[0]}"]
+    for i, (v0, v1) in enumerate(zip(VOLTAGES, VOLTAGES[1:])):
+        steps.append(f"{3+5*i}u {v0} {3.01+5*i:.2f}u {v1}")
+    raw = " ".join(f"v(d{i})" for i in range(8))
+    signals = f"v(cks) v(ip) v(done) v(xdut.{ref}) {raw}"
+    deck = f"""SKY130A SAR conversion, {corner}, ideal DC input during acquisition
+.lib "{models}" {corner}
+.include sar_pex.spice
+.option scale=1u method=gear reltol=.0005 klu rshunt=1e14 numdgt=10
+.temp {CORNERS[corner]}
+VDD dd 0 1.8
+VINPUT ip 0 PWL({' '.join(steps)})
+VCK cks 0 PULSE(1.8 0 2u .5n .5n 320n 5u)
+VEN en 0 PWL(0 0 .1u 0 .102u 1.8)
+XDUT {pinlist} sar_flat
+.save {signals}
+.include nominal.meas
+.tran 5n {7+5*(len(VOLTAGES)-1)}u
+.control
+run
+set wr_vecnames
+set wr_singlescale
+wrdata {corner}.dat {signals}
+quit
+.endc
+.end
+"""
+    path = work / f"{corner}.cir"
+    path.write_text(deck)
+    return path
+
+
+def crossing(t0, v0, t1, v1):
+    return t0 + (0.9 - v0) * (t1 - t0) / (v1 - v0)
+
+
+def read_conversions(path, corner):
+    with path.open() as f:
+        header = next(f).split()
+        if len(header) != 13:
+            raise ValueError(f"Missing SAR voltage traces in {path}: {header}")
+        data = [list(map(float, line.split())) for line in f]
+    if not data or data[-1][0] < (2.8 + 5 * (len(VOLTAGES) - 1)) * 1e-6:
+        raise ValueError(f"{corner}: transient terminated early")
+    results = []
+    for i, applied in enumerate(VOLTAGES):
+        t = (2 + 5*i)*1e-6
+        points = [p for p in data if t-40e-9 <= p[0] <= t+800e-9]
+        edges = list(zip(points, points[1:]))
+        clk, = [crossing(a[0], a[1], b[0], b[1]) for a,b in edges if a[1] >= .9 > b[1]]
+        done, = [crossing(a[0], a[3], b[0], b[3]) for a,b in edges if a[3] < .9 <= b[3]]
+        end, = [crossing(a[0], a[3], b[0], b[3]) for a,b in edges if a[3] >= .9 > b[3]]
+        if not clk < done < end or end-done < 60e-9:
+            raise ValueError(f"{corner} sample {i}: missing or short DONE pulse")
+        before = max((r for r in points if r[0] <= clk), key=lambda r:r[0])
+        sampled = min(points, key=lambda r:abs(r[0]-clk-310e-9))
+        after = min(data, key=lambda r: abs(r[0] - clk - 4.9e-6))
+        if abs(before[2] - applied) > 1e-5:
+            raise ValueError(f"{corner} sample {i}: unexpected stimulus {before[2]}")
+        code = sum((v >= .9) << bit for bit,v in enumerate(sampled[5:])) ^ 0x7f
+        # The first change can precede DONE. Keep a blank when the bus never changes.
+        transitions = [crossing(a[0], a[j], b[0], b[j]) for a,b in edges
+                       for j in range(5,13) if (a[j] >= .9) != (b[j] >= .9)]
+        results.append(dict(corner=corner, input_V=applied, mapped_code=code,
+                            done_delay_ns=(done-clk)*1e9, done_high_ns=(end-done)*1e9,
+                            last_data_minus_done_ns=(max(transitions)-done)*1e9 if transitions else None,
+                            ref_before_V=before[4], ref_min_V=min(p[4] for p in points),
+                            ref_max_V=max(p[4] for p in points), ref_before_next_sample_V=after[4]))
+    at = {r["input_V"]: r["mapped_code"] for r in results}
+    if at[0.70] >= at[1.45]:
+        raise ValueError(f"{corner}: output did not increase across the normal input range")
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--corners", nargs="+", choices=CORNERS, default=["tt", "ff", "ss"])
+    args = parser.parse_args()
+    pdk = Path(os.environ["PDK_ROOT"]).resolve() / "sky130A"
+    tech = Path(os.environ.get("MAGIC_TECH", pdk / "libs.tech/magic/sky130A.tech")).resolve()
+    models = Path(os.environ.get("SKY130_MODELS", pdk / "libs.tech/ngspice/sky130.lib.spice")).resolve()
+    dest = ROOT / "build/sar-pex"
+    dest.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="run-", dir=dest))
+    print(f"ADC extraction and simulation outputs: {work}", flush=True)
+    env = dict(os.environ, SAR_GDS=str(GDS))
+    run([env.get("MAGIC", "magic"), "-dnull", "-noconsole", "-T", str(tech),
+         str(ROOT / "layout/scripts/extract_sar.tcl")], work, "extraction.log", env)
+    pex = work / "sar_pex.spice"
+    pins, ref, caps = parse_pex(pex)
+    # Match ngspice's upstream SKY130 model compatibility mode even outside the container.
+    (work / ".spiceinit").write_text("set ngbehavior=hsa\nset skywaterpdk\nset ng_nomodcheck\n")
+    provenance = {str(p): sha(p) for p in (GDS, tech, models, pex)}
+    (work / "inputs.json").write_text(json.dumps({"sha256":provenance, "coupling_threshold_fF":0.01,
+                                                  "explicit_capacitors":caps}, indent=2)+"\n")
+    warnings = (work / "extraction.feedback").read_text().count("feedback add")
+    print(f"Extracted {caps} capacitors; {warnings} feedback items require review.", flush=True)
+    rows = []
+    copyfile(Path(__file__).with_name("nominal.meas"), work / "nominal.meas")
+    for corner in args.corners:
+        deck = write_deck(work, models, corner, pins, ref)
+        run([env.get("NGSPICE", "ngspice"), "-b", deck.name], work, f"{corner}.log", env)
+        rows.extend(read_conversions(work/f"{corner}.dat",corner))
+    with (work / "measurements.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+    # Reported typical values for the project clocking, issue #6. Allow one quantizer step
+    # for the independent extraction, as in the first replay. This is a regression guard.
+    for row in [r for r in rows if r["corner"]=="tt"][:2]:
+        expected = {0.8:92, 1.6:163}[row["input_V"]]
+        if abs(row["mapped_code"]-expected) > 1:
+            raise ValueError(f"Reference code mismatch: {row}")
+    print(f"Completed {len(rows)} conversions. See {work/'measurements.csv'}")
+
+
+if __name__ == "__main__":
+    main()

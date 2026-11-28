@@ -58,6 +58,10 @@ quick: ## Fast sim-point subset (dev loop, agents)
 full: ## Every sim point in verif/simpoints.yaml (the PR gate); records check counts
 	$(RUNNER) --set full --record
 
+.PHONY: sar-pex
+sar-pex: ## Extract the shipped SAR GDS and check ADC conversions on SKY130A
+	$(CTR) $(PY) analog/sim/sar/replay.py $(SAR_PEX_ARGS)
+
 harden: ## LibreLane run for DESIGN (default: TT top cell); VHDL -> Verilog first
 	$(CTR) scripts/harden.sh $(DESIGN)
 

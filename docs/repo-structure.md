@@ -172,3 +172,5 @@ plan rev -> planner (Opus) writes tasks -> workers (Haiku) implement, checker (O
 - Is the $10/mo GitHub plan GitHub Pro or Copilot Pro?
 - Calvin: Magic-only DRC/LVS, or also KLayout DRC in the full build?
 - Reviews on Calvin's PRs: run by his agents, or by Blake's agents as an independent cross-check (and vice versa)?
+
+The public datasheet’s gate-disabled register and pin sequence can be replayed from the private source root with `verif/submission/bringup.sh` (GHDL, VHDL-2008). It uses digital stand-ins for the connected voltage SAR and external SPI ADC. The full verification set runs this check.

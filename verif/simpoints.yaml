@@ -122,6 +122,17 @@ simpoints:
     set: quick
     owner: blake
 
+  - id: release.bringup.pins
+    block: tt_top
+    req_ids: []
+    tool: ghdl
+    command: verif/submission/bringup.sh
+    limits: {}
+    runtime_est: 15s
+    inputs: ["verif/submission/*", "rtl/src/**", "rtl/regmap/gen/regmap_pkg.vhd", "layout/digital/tt_um_cdbn_psu/sources.txt"]
+    set: full
+    owner: both
+
   - id: layout.precheck.top
     block: tt_top
     req_ids: []

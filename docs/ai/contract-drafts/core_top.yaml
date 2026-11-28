@@ -1,0 +1,50 @@
+block: core_top
+status: draft
+approved_by: null
+approved_date: null
+sources:
+  - docs/architecture.md#pin-map
+  - docs/architecture.md#block-diagram
+  - docs/decisions/D-20261028-tt-top-integration.md
+  - docs/decisions/D-20261117-sar-vout-only.md
+  - docs/plan/deviations/DEV-20261117-drop-puf.md
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async-assert sync-release}
+  latency_cycles: null
+  top_module: tt_um_cdbn_psu
+  ports:
+    - {name: clk, dir: in, width: 1}
+    - {name: rst_n, dir: in, width: 1}
+    - {name: ena, dir: in, width: 1}
+    - {name: ui_in, dir: in, width: 8}
+    - {name: uo_out, dir: out, width: 8}
+    - {name: uio_in, dir: in, width: 8, desc: unused}
+    - {name: uio_out, dir: out, width: 8}
+    - {name: uio_oe, dir: out, width: 8, desc: constant 0xFF}
+    - {name: sar_start, dir: out, width: 1, desc: core_top only}
+    - {name: sar_ch, dir: out, width: 1, desc: "core_top only; constant 0"}
+    - {name: sar_done, dir: in, width: 1, desc: "core_top only; async"}
+    - {name: sar_data, dir: in, width: 8, desc: "core_top only; async"}
+  pin_map:
+    ui: [spi_sclk, spi_cs_n, spi_mosi, ext_adc_miso, ocp_n, ext_cmp, hw_kill_n, test_mode]
+    uo: [spi_miso, q1_buck_hs, q2_buck_ls, q3_boost_ls, q4_boost_hs, ext_adc_sclk, ext_adc_cs_n, fault_n]
+    uio: [ext_adc_mosi, dbg0, dbg1, dbg2, dbg3, dbg4, dbg5, dbg6]
+  reset_outputs: {uo_out: 0x60, uio_out: 0x00, uio_oe: 0xFF, uo_out_after_reset_idle: 0xE0}
+  regmap_fields: [all]
+requirements:
+  - {id: REQ-core_top-01, text: "every pin reaches its block per the pin map", limits: {errors: 0}}
+  - {id: REQ-core_top-02, text: "uio_oe = 0xFF always", limits: {max_violations: 0}}
+  - {id: REQ-core_top-03, text: "reset output values 0x60 / 0x00, 0xE0 after reset", limits: {max_violations: 0}}
+  - {id: REQ-core_top-04, text: "gates low combinationally on ena/rst_n/hw_kill_n/ocp_n at the TT ports; no leg overlap", limits: {max_cycles: 0, max_violations: 0}}
+  - {id: REQ-core_top-05, text: "faults set STATUS, fault_n low, gates off; both OCP sources clear with one W1C", limits: {max_violations: 0}}
+  - {id: REQ-core_top-06, text: "RO register views incl. SAR_I and PUF regs = 0", limits: {errors: 0}}
+  - {id: REQ-core_top-07, text: "PUF_CTRL / puf_en writes change no pin", limits: {differences: 0}}
+  - {id: REQ-core_top-08, text: "open loop end to end after unlock", limits: {tolerance_clk: 0}}
+  - {id: REQ-core_top-09, text: "closed-loop CV at the 3 OP points", limits: {vout_tol_mv: 117, max_periods: 3600}}
+  - {id: REQ-core_top-10, text: "closed-loop CC limits Iout", limits: {max_periods: 200, iout_over_pct: 10}}
+out_of_scope:
+  - Block internals (own contracts)
+  - SAR macro analog hookup
+  - PUF
+  - Layout, harden config, tt/info.yaml

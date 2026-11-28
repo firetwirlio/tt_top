@@ -1,0 +1,31 @@
+block: dbg_mux
+status: draft
+approved_by: null
+approved_date: null
+sources:
+  - docs/architecture.md#pin-map
+  - rtl/regmap/regmap.yaml
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async-assert sync-release}
+  latency_cycles: 1
+  ports:
+    - {name: clk, dir: in, width: 1}
+    - {name: rst_n, dir: in, width: 1}
+    - {name: sel, dir: in, width: 4}
+    - {name: grp0, dir: in, width: 7}
+    - {name: grp1, dir: in, width: 7}
+    - {name: grp2, dir: in, width: 7}
+    - {name: grp3, dir: in, width: 7}
+    - {name: grp4, dir: in, width: 7}
+    - {name: grp5, dir: in, width: 7}
+    - {name: grp6, dir: in, width: 7}
+    - {name: grp7, dir: in, width: 7}
+    - {name: dbg, dir: out, width: 7}
+  regmap_fields: [DBG_MUX.sel]
+requirements:
+  - {id: REQ-dbg_mux-01, text: "sel 1..7 routes grp<sel> with 1 clk latency", limits: {errors: 0, latency_cycles: 1}}
+  - {id: REQ-dbg_mux-02, text: "sel 0 and 8..15 give 0", limits: {max_violations: 0}}
+  - {id: REQ-dbg_mux-03, text: "dbg = 0 in and right after reset", limits: {max_violations: 0}}
+out_of_scope:
+  - Group contents and uio_oe (core_top)

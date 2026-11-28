@@ -1,0 +1,54 @@
+block: mode_fsm
+status: draft
+approved_by: null
+approved_date: null
+sources:
+  - docs/plan/plan-revA.md#in-silicon-due-11-25
+  - docs/architecture.md#control-loops
+  - hil/model/psumodel/dpwm.py
+  - docs/contracts/dpwm.md
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async-assert sync-release}
+  latency_cycles: 2
+  generics:
+    - {name: HYST, default: 40, desc: mode hysteresis, u-LSB}
+  mapping:
+    F: "16*period"
+    T1: "16*max(period-buck_bb,0)"
+    T2: "T1 + 16*bb_boost"
+    D1MAX: "F-16"
+    D2MAX: "F-(F>>2)"
+    buck: "d1=min(u,T1+HYST,D1MAX), d2=0"
+    bb: "d1=min(T1,D1MAX), d2=clamp(u-T1,0,D2MAX)"
+    boost: "d1=D1MAX, d2=clamp(u-F,0,D2MAX)"
+  ports:
+    - {name: clk, dir: in, width: 1}
+    - {name: rst_n, dir: in, width: 1}
+    - {name: loop_en, dir: in, width: 1}
+    - {name: run, dir: in, width: 1}
+    - {name: mode_force, dir: in, width: 2}
+    - {name: u, dir: in, width: 13}
+    - {name: u_valid, dir: in, width: 1}
+    - {name: period, dir: in, width: 10}
+    - {name: buck_bb, dir: in, width: 8}
+    - {name: bb_boost, dir: in, width: 8}
+    - {name: duty_buck, dir: in, width: 14}
+    - {name: duty_boost, dir: in, width: 14}
+    - {name: d1, dir: out, width: 14}
+    - {name: d2, dir: out, width: 14}
+    - {name: mode_cur, dir: out, width: 2}
+    - {name: duty_act, dir: out, width: 14}
+  regmap_fields: [CTRL.mode_force, CTRL.loop_en, MODE_HYST.buck_bb, MODE_HYST.bb_boost, PWM_PERIOD.period, DUTY_BUCK, DUTY_BOOST, DUTY_ACT, STATUS.mode_cur]
+requirements:
+  - {id: REQ-mode_fsm-01, text: "auto transitions at T1/T2 +- HYST, one step per update", limits: {tolerance_lsb: 0, extra_transitions: 0}}
+  - {id: REQ-mode_fsm-02, text: "d1/d2 per mapping; d1 <= F-16, d2 <= 0.75F", limits: {errors: 0, n_cases: 10000}}
+  - {id: REQ-mode_fsm-03, text: "mode_force holds the mode and its mapping", limits: {max_violations: 0}}
+  - {id: REQ-mode_fsm-04, text: "open loop passes DUTY_BUCK/DUTY_BOOST, mode_cur 0", limits: {errors: 0}}
+  - {id: REQ-mode_fsm-05, text: "run=0 in closed loop gives d1=d2=0, auto state buck", limits: {max_cycles: 2}}
+  - {id: REQ-mode_fsm-06, text: "outputs update together only after u_valid", limits: {torn_updates: 0}}
+  - {id: REQ-mode_fsm-07, text: "duty_act = u (closed) or duty_buck (open)", limits: {errors: 0}}
+out_of_scope:
+  - PWM, dead time, dither (dpwm)
+  - Interlock, watchdog (gate_safety)
+  - MODE_HYST values (firmware)

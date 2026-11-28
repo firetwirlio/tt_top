@@ -16,7 +16,7 @@ interface:
     - {name: wr_data, dir: in, width: 16}
     - {name: rd_data, dir: out, width: 16}
     - {name: period_end, dir: in, width: 1}
-    - {name: status_set, dir: in, width: 16}
+    - {name: status_flags, dir: in, width: 16}
     - {name: status_live, dir: in, width: 16}
     - {name: enabled, dir: out, width: 1}
     - {name: clear_strobes, dir: out, width: 16}
@@ -29,10 +29,11 @@ requirements:
   - {id: REQ-regfile-05, text: "shadow registers apply at period_end", limits: {early_updates: 0}}
   - {id: REQ-regfile-06, text: "enable needs the unlock key on the previous write", limits: {}}
   - {id: REQ-regfile-07, text: "locked registers ignore writes while enabled without the key", limits: {}}
-  - {id: REQ-regfile-08, text: "STATUS W1C semantics; set wins over clear", limits: {}}
+  - {id: REQ-regfile-08, text: "STATUS W1C bits read status_flags; W1C write of 1 pulses clear_strobes once", limits: {max_violations: 0}}
+  - {id: REQ-regfile-12, text: "any status_flags W1C bit clears enabled; re-enable needs the key", limits: {max_violations: 0}}
   - {id: REQ-regfile-09, text: "LOCK reads 0", limits: {}}
   - {id: REQ-regfile-10, text: "unmapped addresses read 0, ignore writes", limits: {}}
-  - {id: REQ-regfile-11, text: "VSET clamped to OVP_LIM (pending issue 18)", limits: {}}
+  - {id: REQ-regfile-11, text: "applied VSET = min(VSET, OVP_LIM); read-back = written value", limits: {max_violations: 0}}
 out_of_scope:
   - SPI framing
   - Fault detection

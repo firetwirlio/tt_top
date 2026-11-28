@@ -1,0 +1,37 @@
+block: protect
+status: approved
+approved_by: Blake
+approved_date: 2026-11-18
+sources:
+  - docs/plan/plan-revA.md#in-silicon-due-11-25
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async-assert sync-release}
+  latency_cycles: 0
+  ports:
+    - {name: adc_v, dir: in, width: 12}
+    - {name: adc_i, dir: in, width: 12}
+    - {name: adc_valid, dir: in, width: 1}
+    - {name: ovp_lim, dir: in, width: 12}
+    - {name: uvp_lim, dir: in, width: 12}
+    - {name: ocp_lim, dir: in, width: 12}
+    - {name: uvp_arm, dir: in, width: 1}
+    - {name: clear_ovp, dir: in, width: 1}
+    - {name: clear_uvp, dir: in, width: 1}
+    - {name: clear_ocp_dig, dir: in, width: 1}
+    - {name: fault_ovp, dir: out, width: 1}
+    - {name: fault_uvp, dir: out, width: 1}
+    - {name: fault_ocp_dig, dir: out, width: 1}
+    - {name: fault_out, dir: out, width: 1}
+  regmap_fields: [OVP_LIM.code, UVP_LIM.code, OCP_LIM.code, STATUS.fault_ovp, STATUS.fault_uvp, STATUS.fault_ocp]
+requirements:
+  - {id: REQ-protect-01, text: "OVP after N samples over the limit", limits: {n_samples: 2}}
+  - {id: REQ-protect-02, text: "digital OCP after N samples", limits: {n_samples: 2}}
+  - {id: REQ-protect-03, text: "UVP after N samples, only when armed", limits: {n_samples: 2}}
+  - {id: REQ-protect-04, text: "sticky flags, clear only when the condition is gone", limits: {}}
+  - {id: REQ-protect-05, text: "fault_out = OR of the flags, combinational", limits: {max_cycles: 0}}
+  - {id: REQ-protect-06, text: "single glitch sample does not trip", limits: {false_trips: 0}}
+  - {id: REQ-protect-07, text: "reset limits never trip", limits: {false_trips: 0}}
+out_of_scope:
+  - Pin OCP, hw_kill, watchdog (gate_safety)
+  - Limit values

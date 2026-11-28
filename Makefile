@@ -22,7 +22,7 @@ endif
 
 RUNNER := $(PY) verif/runner/run.py
 
-.PHONY: help setup check-env lint regmap quick full decisions-log harden export precheck
+.PHONY: help setup check-env lint regmap quick full decisions-log harden export precheck fpga-bringup fpga-uart hil
 
 # Design to harden: a directory under layout/digital/ (the TT top cell by default).
 DESIGN ?= tt_um_cdbn_psu
@@ -91,8 +91,21 @@ fpga-uart: ## SCU35 UART loopback: build, program, echo test on all three USB-UA
 	    -tclargs $(FPGA_OUT)/uart/uart_loop_top.pdi
 	$(PY) hil/host/uart_loopback.py
 
+HIL_SRCS := $(UART_SRCS) fpga/uart/uart_bridge.vhd hil/plant_rtl/buckboost_plant.vhd \
+            fpga/hil/gate_gen.vhd fpga/hil/hil_core.vhd fpga/hil/hil_top.vhd
+
+hil: ## FPGA HIL: xsim reference run, build + program the SCU35, run scenarios, score
+	fpga/hil/tb/run_hil_core_tb.sh
+	mkdir -p $(FPGA_OUT)/hil
+	$(VIVADO) -log $(FPGA_OUT)/hil/build.log -source fpga/build.tcl \
+	    -tclargs hil_top $(FPGA_OUT)/hil fpga/xdc/scu35_bringup.xdc fpga/xdc/scu35_uart.xdc \
+	    $(HIL_SRCS)
+	$(VIVADO) -log $(FPGA_OUT)/hil/program.log -source fpga/program.tcl \
+	    -tclargs $(FPGA_OUT)/hil/hil_top.pdi
+	$(PY) hil/host/run_harness.py board --sim build/hil_core_tb
+
 # --- not built yet ---------------------------------------------------------------
-NOT_IMPLEMENTED := sim-rtl sim-hil hil sim-analog sim-corners gl-sim sta drc lvs pex \
+NOT_IMPLEMENTED := sim-rtl sim-hil sim-analog sim-corners gl-sim sta drc lvs pex \
                    sim-post fpga dashboard context
 
 .PHONY: $(NOT_IMPLEMENTED)

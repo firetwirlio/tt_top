@@ -41,8 +41,14 @@ regulate the output.
 - Divider from the supply output to `ua[0]`. Choose it so the highest operating Vout gives
   about 1.45 V at the pin. Keep the divider's output impedance at 50 kΩ or lower. In
   simulation (typical corner, 1.7 µs sample window), 100 kΩ still reads within 1 code of an
-  ideal source, but 1 MΩ is off by up to 19 codes. A small capacitor at the pin (1-100 nF)
-  is optional and adds more margin.
+  ideal source, but 1 MΩ is off by up to 19 codes. Choose any shunt capacitor from the
+  allowable measurement delay as well as the acquisition-charge requirement. At 50 kΩ,
+  1 nF gives a 50 µs time constant and 100 nF gives 5 ms. The latter takes about 23 ms
+  to reach 99% of a voltage step. In a typical-corner extracted test with this 50 kΩ and
+  100 nF combination, all seven 5 µs-spaced conversions returned code 93 as the applied
+  source moved between 0.70 and 1.60 V. Check the actual component values, voltage slew
+  rate and protection latency when using SAR feedback. [Extraction replay and measured
+  conversions](https://github.com/firetwirlio/tt_top/pull/46)
 - `ua[1]`: leave unconnected, or tie it to ground through 10 kΩ.
 
 ## Credits

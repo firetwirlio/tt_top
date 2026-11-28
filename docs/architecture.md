@@ -11,9 +11,9 @@ One VHDL core, one register map, one host script set, in two places:
 ```
 host --SPI--> [spi_slave] -> [regfile] -+-> [mode_fsm] -> [dpwm x2 + dead time + dither] -> [gate_safety] -> Q1..Q4
                                         |       ^                                              ^   ^
-                                        +-> [cv_cc: 2x PI, serial MAC, min-select, soft-start] |   |
+                                        +-> [cv_cc: CV PI, serial MAC, soft-start]             |   |
                                         |       ^                                              |   |
-                                        |   [adc_sel] <- [sar_if] <- on-chip SAR (ua[0], ua[1])|   |
+                                        |   [adc_sel] <- [sar_if] <- on-chip SAR (ua[0] only)  |   |
                                         |             <- [spi_master] <- external ADC          |   |
                                         +-> [protect: OCP/OVP/UVP latch, max-on watchdog] -----+   |
                                         +-> [puf]                                                  |
@@ -22,6 +22,9 @@ hw_kill_n, ena, rst_n ----------------------------------------------------------
 ```
 - One clock domain: TT clk (50 MHz default, parameterized). SPI slave is oversampled (SCLK <= clk/4).
 - Every async input goes through a 2-FF synchronizer, except the kill path (below), which also acts combinationally.
+- **CV-only silicon** (D-20261118-area-cuts). cv_cc holds one PI loop on Vout. There is no CC loop, no min-select and no `cc_active`. Constant current is a firmware feature: the host reads ADC_I / EXT_I (external ADC) and lowers VSET. Digital OCP (protect, on ADC_I) and the pin OCP stay in silicon. The model's firmware-CC numbers are in hil/model/README.md (E4).
+- **Vout-only SAR** (D-20261117-sar-vout-only, D-20261118-sar-handshake). The on-chip SAR converts ua[0] (Vout) only, `sar_ch` is tied to 0, and ua[1] (Iout) is not converted on chip. Iout always comes from the external ADC (spi_master). CTRL.adc_sel picks the SAR or the external ADC for the loop's Vout.
+- The PUF is dropped (D-20261118-area-cuts). `[puf]` above and the PUF/ISET/KP_I/KI_I/SAR_I rows below stay until this doc's next full revision; rtl/regmap/regmap.yaml is the source of truth.
 
 ## Gate safety rules (hard rules, each one a sim point)
 1. Q1..Q4 = registered DPWM output AND `gate_allow`, where `gate_allow = ena AND rst_n AND hw_kill_n AND NOT fault_latched`. The AND is the last gate before the pin, so it works with no clock.
@@ -58,7 +61,7 @@ hw_kill_n, ena, rst_n ----------------------------------------------------------
 | uio[0] | ext_adc_mosi | out |
 | uio[1..7] | debug mux | out |
 | ua[0] | Vout sense -> SAR ch0 | analog |
-| ua[1] | Iout sense -> SAR ch1 | analog |
+| ua[1] | Iout sense (not converted on chip since D-20261117-sar-vout-only; Iout comes from the external ADC) | analog |
 
 Unused outputs are tied low (TT rule). Board must assume these pins can toggle when another project is selected (see power doc safety).
 
@@ -97,20 +100,28 @@ Widths are targets; the Python model and HIL may adjust them before 11-14.
 | 0x29-0x2B | PUF_CNT_A, PUF_CNT_B, PUF_RESP | RO | |
 | 0x30 | DBG_MUX | RW | debug select |
 
-## SAR interface (Calvin owns the analog side; TBD-1029 items are his)
-| Signal | Dir (core view) | Notes |
-|---|---|---|
-| sar_start | out | one-clk pulse from the DPWM sample strobe |
-| sar_ch | out | 0 = Vout (ua[0]), 1 = Iout (ua[1]); held stable from start to done |
-| sar_clk | out | divided from clk (ADC_CFG), or SAR self-timed: TBD-1029 |
-| sar_done | in | conversion complete (synchronized if SAR is self-timed) |
-| sar_data[7:0] | in | valid when done |
+## SAR interface (D-20261118-sar-handshake; Calvin owns the analog side)
+The core drives Calvin's v2 SAR block (branch calvin/sar-front-end) through sar_if: one conversion of ua[0] (Vout) per PWM period. Block contract: docs/ai/contract-drafts/sar_if.md.
 
-- Sequence per PWM period: strobe at ADC_CFG.sample_point -> ch0 -> ch1 back to back. Sample point placed away from switching edges.
-- TBD-1029: whether tt06-sar's internal SAR state machine is kept (likely) or Blake's `sar_if` drives the bit cycling; reference source; valid input range (tt06-sar reportedly needs inputs > ~0.6 V); mux settling time; conversion time.
+| Signal | SAR pin | Dir (core view) | Notes |
+|---|---|---|---|
+| sar_start | ENABLE | out | A level, not a pulse: 1 while ADC_CFG.ch_en[0] = 1 and out of reset, else 0. Registered |
+| sar_clk | CKS | out | Registered data output, idles high, one low pulse of `T_LOW` clk per PWM period. No core flip-flop is clocked by it, so there is still one clock domain |
+| sar_ch | mux select | out | Constant 0 (Vout). Channel 1 (Iout) is not converted |
+| sar_done | DONE | in | Async. Rises during the low phase when the result is ready. 2-FF synchronizer |
+| sar_data[7:0] | D<7:0> | in | Async. Latched by the SAR on DONE rising and stable until the next conversion. 2-FF synchronizers |
+
+- **Phases:** the SAR samples while `sar_clk` is high and converts while it is low. The low phase needs at least about 260 ns (13 clk at 50 MHz). `sar_clk` may run at up to 4 MHz; one pulse per period is far below that.
+- **Sequence per period:** at the dpwm sample strobe (ADC_CFG.sample_point, placed away from the switching edges), `sar_clk` goes low on the next clk for `T_LOW` = 16 + 2 * ADC_CFG.sar_div clk (320 ns at reset, 920 ns max) and then returns high. A strobe while a conversion is still busy is ignored.
+- **Capture:** on the synchronized rising edge of `sar_done`, sar_if captures `sar_data`. If no rising edge arrives within `SAR_TIMEOUT` (64 clk) of `sar_clk` falling, that period's sample is skipped. No fault or status bit is set.
+- **Coding:** the raw code is two's complement and runs backwards: a higher voltage gives a lower code. sar_if outputs `sar_code = raw XOR 0x7F` (the CODE_XOR generic at the core_top instance), which is unsigned and rises with the voltage. SAR_V reads `sar_code`. Calvin still has to confirm the mapping with two measured points. A correction changes only the generic.
+- **Range:** about 88 codes over 0.7 to 1.75 V on in_vout, about 12 mV per code. The board's Vout sense divider maps the operating range into about 0.7 to 1.45 V (issue #18, power-system.md).
+- **Cold corner:** at ff/-40C, inputs from about 1.5 to 1.65 V occasionally read 3 to 11 codes wrong (5 pF reference). There is no median filter (area). The divider keeps the operating range below that region, and CTRL.adc_sel = 1 moves the loop to the external ADC as a silicon fallback.
+- **Open with Calvin:** the code mapping; whether DONE falls when `sar_clk` returns high (sar_if works either way); DIRECTION lines in the LEF.
+- **HIL:** fpga/hil/sar_model.vhd models this handshake. It has a programmable DONE delay into the low phase, the inverted two's complement code, 88 codes over 0.7 to 1.75 V, offset, noise and the cold-corner error. Its sim point is `hil.sar_model.sim`.
 
 ## Control loops
-- CV and CC are PI loops sharing one bit-serial MAC; both compute every period; min-select picks the lower duty. The inactive integrator tracks to keep the crossover bumpless.
+- CV-only since D-20261118-area-cuts: one PI loop on Vout, computed once per fresh ADC pair on a bit-serial MAC (KP*e, then KI*e), with soft start and anti-windup. CC is in firmware, which lowers VSET from ADC_I readings. The CV/CC min-select with bumpless tracking was removed.
 - Gain scheduling by mode (buck / buck-boost / boost): boost needs a much lower crossover because of its right-half-plane zero.
 - Mode FSM moves on duty thresholds with hysteresis (MODE_HYST).
 
@@ -118,7 +129,7 @@ Widths are targets; the Python model and HIL may adjust them before 11-14.
 | Block | Silicon | HIL on SCU35 |
 |---|---|---|
 | Digital core | hardened macro | same VHDL |
-| SAR | Calvin's macro | `sar_model` (bits, latency, error, noise) behind the same `sar_if` |
+| SAR | Calvin's macro | `sar_model` (fpga/hil/sar_model.vhd: handshake, coding, DONE delay, offset, noise, cold-corner error) on the same `sar_*` pins |
 | External ADC | real part | `ext_adc_model` on the SPI master pins |
 | Power stage | power board | `plant` fixed-point model |
 | PUF ROs | std cells | stubbed counters (ROs aren't meaningful on FPGA) |

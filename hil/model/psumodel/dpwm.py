@@ -1,11 +1,15 @@
 """DPWM, dead time, 4-bit dither and the controller-output -> leg-duty mapping.
 
 Controller output u is in 1/16 clock counts (the DUTY register format: 10 b integer + 4 b
-dither), so u = 16 * period is 100 % buck-leg duty. Regions (Mapping params):
-  buck:  D1 = u,           D2 = 0                     (M = D1)
-  bb:    D1 = d_buck_max,  D2 = u - d_buck_max        (M = D1 / (1 - D2))
-  boost: D1 = 1,           D2 = u - (d_buck_max + d_bb_span) + d2_b0
-d2_b0 makes M continuous between bb and boost. Mode changes use hysteresis on u.
+dither), so u = F = 16 * period is 100 % buck-leg duty. Integer mapping per the mode_fsm
+contract (docs/ai/contract-drafts/mode_fsm.md, accepted 2026-11-17), with
+T1 = 16 * (period - buck_bb), T2 = T1 + 16 * bb_boost, D1MAX = F - 16, D2MAX = F - F/4:
+  buck:  D1 = min(u, T1 + HYST, D1MAX),  D2 = 0                      (M = D1)
+  bb:    D1 = min(T1, D1MAX),            D2 = clamp(u - T1, 0, D2MAX) (M = D1 / (1 - D2))
+  boost: D1 = D1MAX,                     D2 = clamp(u - F, 0, D2MAX)
+D1 never reaches 100 %, so Q1 turns off every period (Q1 max-on watchdog). M steps by about
+1.6 % at T2 (no continuity offset); the step lies inside the hysteresis band and pushes u away
+from the boundary in both directions. Mode changes use hysteresis HYST on u.
 """
 from .params import Mapping, Timing
 from .plant import ACTIVE, COMP, DEAD
@@ -45,19 +49,31 @@ def leg_segments(d, n, dt_rise, dt_fall):
 
 
 class ModeMapper:
-    """Mode FSM (hysteresis) + u -> (d1, d2) in 1/16 counts."""
+    """Mode FSM (hysteresis) + u -> (d1, d2) in 1/16 counts. Integer only, as mode_fsm."""
+
+    MODES = {1: BUCK, 2: BB, 3: BOOST}
 
     def __init__(self, timing=Timing(), m=Mapping()):
         self.t, self.m = timing, m
-        self.full = 16 * timing.period
-        self.t1 = m.d_buck_max * self.full
-        self.t2 = (m.d_buck_max + m.d_bb_span) * self.full
-        self.h = m.hyst * self.full
-        self.d2_b0 = 1.0 - (1.0 - m.d_bb_span) / m.d_buck_max
-        self.mode = BUCK
+        period = timing.period
+        self.full = 16 * period
+        self.t1 = 16 * max(period - m.buck_bb, 0)
+        self.t2 = self.t1 + 16 * m.bb_boost
+        self.h = m.hyst
+        self.d1max = self.full - 16
+        self.d2max = self.full - (self.full >> 2)
+        self.force = self.MODES.get(m.mode_force)
+        self.reset()
+
+    def reset(self):
+        """run = 0: the auto state returns to buck (or holds mode_force)."""
+        self.mode = self.force or BUCK
 
     def update_mode(self, u):
-        if self.mode == BUCK and u > self.t1 + self.h:
+        """One update per u_valid, at most one step."""
+        if self.force:
+            self.mode = self.force
+        elif self.mode == BUCK and u > self.t1 + self.h:
             self.mode = BB
         elif self.mode == BB and u < self.t1 - self.h:
             self.mode = BUCK
@@ -69,13 +85,12 @@ class ModeMapper:
 
     def duties(self, u):
         """Return (d1, d2) in 1/16 counts for the current mode."""
-        f, m = self.full, self.m
+        u = int(u)
         if self.mode == BUCK:
-            return int(min(u, m.d_buck_hard * f)), 0
+            return min(u, self.t1 + self.h, self.d1max), 0
         if self.mode == BB:
-            return int(m.d_buck_max * f), int(min(max(u - self.t1, 0), m.d_boost_max * f))
-        d2 = u - self.t2 + self.d2_b0 * f
-        return f, int(min(max(d2, 0), m.d_boost_max * f))
+            return min(self.t1, self.d1max), min(max(u - self.t1, 0), self.d2max)
+        return self.d1max, min(max(u - self.full, 0), self.d2max)
 
     @staticmethod
     def ratio(d1, d2, full):

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from replay import VOLTAGES, read_conversions
+from replay import VOLTAGES, check_transfer, read_conversions
 
 
 class FullPeriodTest(unittest.TestCase):
@@ -46,6 +46,20 @@ class FullPeriodTest(unittest.TestCase):
         self.fixture()
         self.assertEqual([r["mapped_code"] for r in self.read()], [round(v*100) for v in VOLTAGES])
 
+    def test_resistive_source_records_actual_pin_voltage(self):
+        self.fixture()
+        header, *body = self.waveform.read_text().splitlines()
+        lines = [header + " v(vsource)"]
+        for line in body:
+            row = line.split()
+            row.append(row[2])
+            row[2] = "0.79"
+            lines.append(" ".join(row))
+        self.waveform.write_text("\n".join(lines) + "\n")
+        rows = read_conversions(self.waveform, "ss_100C_1v60", source_ohms=50000)
+        self.assertEqual([r["mapped_code"] for r in rows], [round(v*100) for v in VOLTAGES])
+        self.assertTrue(all(r["pin_at_sample_V"] == 0.79 for r in rows))
+
     def test_extra_done_during_reacquisition(self):
         self.fixture(extra_done=True)
         with self.assertRaisesRegex(ValueError, "expected one DONE pulse"):
@@ -65,6 +79,21 @@ class FullPeriodTest(unittest.TestCase):
         self.fixture(nan=True)
         with self.assertRaisesRegex(ValueError, "nonfinite waveform"):
             self.read()
+
+
+class TransferTest(unittest.TestCase):
+    def test_interior_and_repeated_inputs(self):
+        # An endpoint dictionary would discard the earlier incorrect 0.70 V conversion.
+        rows = [dict(corner="ss", input_V=v, mapped_code=code)
+                for v, code in ((0.70, 169), (1.20, 142), (1.45, 162), (0.70, 90))]
+        with self.assertRaisesRegex(ValueError, "reversed transfer"):
+            check_transfer(rows, reference_points=False)
+
+    def test_nominal_reference_remains_required(self):
+        rows = [dict(corner="tt", input_V=v, mapped_code=code)
+                for v, code in ((0.80, 93), (1.60, 142), (0.70, 85), (1.45, 151))]
+        with self.assertRaisesRegex(ValueError, "Reference code mismatch"):
+            check_transfer(rows, reference_points=True)
 
 
 if __name__ == "__main__":

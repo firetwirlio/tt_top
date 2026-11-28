@@ -46,3 +46,14 @@ The optional `--method trap` repeats a case with trapezoidal integration using t
 The two additional conditions use FF at −40 °C and 1.95 V, and SS at 100 °C and 1.60 V. The clock and enable inputs follow the same rail. Both the Python waveform reader and the independent ngspice measurements use half the applied supply as the threshold. The sense input uses the same absolute voltages at every supply so the transfer can be compared for a board front end that maintains the same pin voltage.
 
 The reader checks every recorded interval between successive falling conversion edges for one DONE pulse and holds the decoded result from the read near 310 ns until the following conversion. The final observation extends to the end of the transient. Column order, finite values and strictly increasing sample times are also checked. A pulse or a toggled bit injected at 5.001 µs in the nominal reference run was accepted by the previous reader, which searched only to 800 ns after each falling edge. The full-period reader rejects each mutation independently. Routing, pin loads, mismatch and the populated board remain separate qualification inputs.
+
+Use `--board-range` for eleven conversions confined to 0.70–1.45 V, including two immediate 1.45-to-0.70 V steps. `--source-ohms` inserts a resistor between the voltage generator and the extracted macro pin. `--shunt-nf` adds an external capacitor from that pin to ground. The CSV records the commanded voltage and last recorded pin voltage before the clock falls. The reference stimulus retains its two published TT code checks. Both sequences test code ordering across all in-range commands, including repeated voltages with different input histories. Raw waveforms and measured rows are written before a reversed or flat transfer fails the comparison.
+
+```sh
+make sar-pex SAR_PEX_ARGS="--corners ss_100C_1v60 --board-range"
+make sar-pex SAR_PEX_ARGS="--corners ss_100C_1v60 --board-range --method trap"
+make sar-pex SAR_PEX_ARGS="--corners tt --source-ohms 50000"
+make sar-pex SAR_PEX_ARGS="--corners tt --source-ohms 50000 --shunt-nf 100"
+```
+
+The [November 28 characterization](characterization-2026-11-28.md) records 78 extracted conversions, including the failing low-rail transfer, two bounded-range sequences, and the external RC comparison.

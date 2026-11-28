@@ -17,6 +17,7 @@ GDS = ROOT / "layout/gds/sar_adc_wrap.gds"
 CORNERS = {"tt": ("tt", 27, 1.80), "ff": ("ff", -40, 1.80), "ss": ("ss", 125, 1.80),
            "ff_n40C_1v95": ("ff", -40, 1.95), "ss_100C_1v60": ("ss", 100, 1.60)}
 VOLTAGES = (0.80, 1.60, 0.70, 1.20, 1.45, 1.55, 1.60)
+BOARD_RANGE = (0.70, 0.85, 1.00, 1.15, 1.30, 1.45, 0.70, 1.45, 0.70, 1.20, 0.80)
 PINS = {"VPWR": "dd", "VGND": "0", "in_vout": "ip", "in_iout": "0",
         "sar_start": "en", "sar_ch": "0", "sar_clk": "cks", "sar_done": "done",
         **{f"sar_data[{i}]": f"d{i}" for i in range(8)}}
@@ -86,28 +87,35 @@ def write_warning_report(work):
     return feedback.count("feedback add")
 
 
-def write_deck(work, models, corner, pinlist, ref, method):
+def write_deck(work, models, corner, pinlist, ref, method, source_ohms, shunt_nf, voltages):
     # Start each new input transition one microsecond after the previous conversion edge.
-    steps = [f"0 {VOLTAGES[0]}"]
-    for i, (v0, v1) in enumerate(zip(VOLTAGES, VOLTAGES[1:])):
+    steps = [f"0 {voltages[0]}"]
+    for i, (v0, v1) in enumerate(zip(voltages, voltages[1:])):
         steps.append(f"{3+5*i}u {v0} {3.01+5*i:.2f}u {v1}")
     raw = " ".join(f"v(d{i})" for i in range(8))
     signals = f"v(cks) v(ip) v(done) v(xdut.{ref}) {raw}"
+    source_node = "vsource" if source_ohms else "ip"
+    source = f"VINPUT {source_node} 0 PWL({' '.join(steps)})"
+    if source_ohms:
+        source += f"\nRSOURCE vsource ip {source_ohms:g}"
+        signals += " v(vsource)"
+    if shunt_nf:
+        source += f"\nCSHUNT ip 0 {shunt_nf:g}n"
     process, temp, supply = CORNERS[corner]
-    deck = f"""SKY130A SAR conversion, {corner}, ideal DC input during acquisition
+    deck = f"""SKY130A SAR conversion, {corner}, source {source_ohms:g} ohm and shunt {shunt_nf:g} nF
 .lib "{models}" {process}
 .include sar_pex.spice
 .option scale=1u method={method} reltol=.0005 klu rshunt=1e14 numdgt=10
 .temp {temp}
 .param half_vdd={supply/2:g}
 VDD dd 0 {supply:g}
-VINPUT ip 0 PWL({' '.join(steps)})
+{source}
 VCK cks 0 PULSE({supply:g} 0 2u .5n .5n 320n 5u)
 VEN en 0 PWL(0 0 .1u 0 .102u {supply:g})
 XDUT {pinlist} sar_flat
 .save {signals}
 .include nominal.meas
-.tran 5n {7+5*(len(VOLTAGES)-1)}u
+.tran 5n {7+5*(len(voltages)-1)}u
 .control
 run
 set wr_vecnames
@@ -126,22 +134,24 @@ def crossing(t0, v0, t1, v1, threshold):
     return t0 + (threshold - v0) * (t1 - t0) / (v1 - v0)
 
 
-def read_conversions(path, corner):
+def read_conversions(path, corner, source_ohms=0, voltages=VOLTAGES):
     process, temp, supply = CORNERS[corner]
     threshold = supply / 2
     with path.open() as f:
         header = next(f).lower().split()
+        columns = 14 if source_ohms else 13
         if (header[:4] != ["time", "v(cks)", "v(ip)", "v(done)"]
-                or len(header) != 13 or not header[4].startswith("v(xdut.")
-                or header[5:] != [f"v(d{i})" for i in range(8)]):
+                or len(header) != columns or not header[4].startswith("v(xdut.")
+                or header[5:13] != [f"v(d{i})" for i in range(8)]
+                or (source_ohms and header[-1] != "v(vsource)")):
             raise ValueError(f"Unexpected SAR voltage traces in {path}: {header}")
         data = [list(map(float, line.split())) for line in f]
-    if any(len(row) != 13 or not all(map(math.isfinite, row)) for row in data):
+    if any(len(row) != columns or not all(map(math.isfinite, row)) for row in data):
         raise ValueError(f"{corner}: incomplete or nonfinite waveform sample")
     edges = list(zip(data, data[1:]))
     if any(a[0] >= b[0] for a, b in edges):
         raise ValueError(f"{corner}: waveform times must increase")
-    if not data or data[-1][0] < (6.9 + 5 * (len(VOLTAGES) - 1)) * 1e-6:
+    if not data or data[-1][0] < (6.9 + 5 * (len(voltages) - 1)) * 1e-6:
         raise ValueError(f"{corner}: transient terminated early")
 
     def crossings(column):
@@ -149,12 +159,12 @@ def read_conversions(path, corner):
                 for a, b in edges if (a[column] >= threshold) != (b[column] >= threshold)]
 
     clocks = [time for time, rising in crossings(1) if not rising]
-    if len(clocks) != len(VOLTAGES):
-        raise ValueError(f"{corner}: expected {len(VOLTAGES)} conversion edges, found {len(clocks)}")
+    if len(clocks) != len(voltages):
+        raise ValueError(f"{corner}: expected {len(voltages)} conversion edges, found {len(clocks)}")
     done_edges = crossings(3)
     changes = sorted(time for bit in range(5, 13) for time, _ in crossings(bit))
     results = []
-    for i, (applied, clk, next_clk) in enumerate(zip(VOLTAGES, clocks, clocks[1:] + [data[-1][0]])):
+    for i, (applied, clk, next_clk) in enumerate(zip(voltages, clocks, clocks[1:] + [data[-1][0]])):
         t = (2 + 5*i)*1e-6
         if abs(clk-t) > 2e-9:
             raise ValueError(f"{corner} sample {i}: unexpected conversion clock edge {clk}")
@@ -168,23 +178,39 @@ def read_conversions(path, corner):
         before = max((r for r in points if r[0] <= clk), key=lambda r:r[0])
         sampled = min(points, key=lambda r:abs(r[0]-clk-310e-9))
         after = min(data, key=lambda r: abs(r[0] - clk - 4.9e-6))
-        if abs(before[2] - applied) > 1e-5:
-            raise ValueError(f"{corner} sample {i}: unexpected stimulus {before[2]}")
-        code = sum((v >= threshold) << bit for bit,v in enumerate(sampled[5:])) ^ 0x7f
+        command = before[13] if source_ohms else before[2]
+        if abs(command - applied) > 1e-5:
+            raise ValueError(f"{corner} sample {i}: unexpected stimulus {command}")
+        code = sum((v >= threshold) << bit for bit,v in enumerate(sampled[5:13])) ^ 0x7f
         # The first change can precede DONE. Keep a blank when the bus never changes.
         transitions = [tr for tr in changes if clk <= tr < next_clk]
         if transitions and transitions[-1] > sampled[0]:
             raise ValueError(f"{corner} sample {i}: data changed after the conversion was read")
         results.append(dict(corner=corner, process=process, temperature_C=temp, supply_V=supply,
-                            input_V=applied, mapped_code=code,
+                            input_V=applied, pin_at_sample_V=before[2], mapped_code=code,
                             done_delay_ns=(done-clk)*1e9, done_high_ns=(end-done)*1e9,
                             last_data_minus_done_ns=(max(transitions)-done)*1e9 if transitions else None,
                             ref_before_V=before[4], ref_min_V=min(p[4] for p in points),
                             ref_max_V=max(p[4] for p in points), ref_before_next_sample_V=after[4]))
-    at = {r["input_V"]: r["mapped_code"] for r in results}
-    if at[0.70] >= at[1.45]:
-        raise ValueError(f"{corner}: output did not increase across the normal input range")
     return results
+
+
+def check_transfer(rows, reference_points):
+    for corner in sorted({r["corner"] for r in rows}):
+        normal = [r for r in rows if r["corner"] == corner and 0.70 <= r["input_V"] <= 1.45]
+        for low in normal:
+            for high in normal:
+                if low["input_V"] < high["input_V"] and low["mapped_code"] > high["mapped_code"]:
+                    raise ValueError(f"{corner}: reversed transfer, {low['input_V']} V reads "
+                                     f"{low['mapped_code']}, {high['input_V']} V reads {high['mapped_code']}")
+        if max(r["mapped_code"] for r in normal) == min(r["mapped_code"] for r in normal):
+            raise ValueError(f"{corner}: output did not increase across the commanded normal input range")
+    # Reported typical values for the project clocking, issue #6. Allow one quantizer step
+    # for the independent extraction, as in the first replay. This is a regression guard.
+    for row in [r for r in rows if r["corner"] == "tt" and reference_points][:2]:
+        expected = {0.8:92, 1.6:163}[row["input_V"]]
+        if abs(row["mapped_code"]-expected) > 1:
+            raise ValueError(f"Reference code mismatch: {row}")
 
 
 def main():
@@ -192,7 +218,14 @@ def main():
     parser.add_argument("--corners", nargs="+", choices=CORNERS, default=["tt", "ff", "ss"])
     parser.add_argument("--method", choices=("gear", "trap"), default="gear",
                         help="ngspice transient integration method (default: gear)")
+    parser.add_argument("--source-ohms", type=float, default=0, help="Thevenin source resistance in ohms")
+    parser.add_argument("--shunt-nf", type=float, default=0, help="added pin capacitance in nF")
+    parser.add_argument("--board-range", action="store_true",
+                        help="repeat a 0.70 to 1.45 V sequence including full-range steps")
     args = parser.parse_args()
+    voltages = BOARD_RANGE if args.board_range else VOLTAGES
+    if not all(math.isfinite(x) and x >= 0 for x in (args.source_ohms, args.shunt_nf)):
+        parser.error("source resistance and shunt capacitance must be finite and nonnegative")
     pdk = Path(os.environ["PDK_ROOT"]).resolve() / "sky130A"
     tech = Path(os.environ.get("MAGIC_TECH", pdk / "libs.tech/magic/sky130A.tech")).resolve()
     models = Path(os.environ.get("SKY130_MODELS", pdk / "libs.tech/ngspice/sky130.lib.spice")).resolve()
@@ -209,25 +242,22 @@ def main():
     (work / ".spiceinit").write_text("set ngbehavior=hsa\nset skywaterpdk\nset ng_nomodcheck\n")
     provenance = {str(p): sha(p) for p in (GDS, tech, models, pex)}
     (work / "inputs.json").write_text(json.dumps({"sha256":provenance, "coupling_threshold_fF":0.01,
-                                                  "explicit_capacitors":caps, "integration_method":args.method}, indent=2)+"\n")
+                                                  "explicit_capacitors":caps, "integration_method":args.method,
+                                                  "source_ohms":args.source_ohms, "shunt_nF":args.shunt_nf,
+                                                  "stimulus_V":voltages}, indent=2)+"\n")
     warnings = write_warning_report(work)
     print(f"Extracted {caps} capacitors; {warnings} feedback items require review.", flush=True)
     rows = []
     copyfile(Path(__file__).with_name("nominal.meas"), work / "nominal.meas")
     for corner in args.corners:
-        deck = write_deck(work, models, corner, pins, ref, args.method)
+        deck = write_deck(work, models, corner, pins, ref, args.method, args.source_ohms, args.shunt_nf, voltages)
         run([env.get("NGSPICE", "ngspice"), "-b", deck.name], work, f"{corner}.log", env)
-        rows.extend(read_conversions(work/f"{corner}.dat",corner))
+        rows.extend(read_conversions(work/f"{corner}.dat",corner,args.source_ohms,voltages))
     with (work / "measurements.csv").open("w", newline="") as f:
         writer = csv.DictWriter(f, rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
-    # Reported typical values for the project clocking, issue #6. Allow one quantizer step
-    # for the independent extraction, as in the first replay. This is a regression guard.
-    for row in [r for r in rows if r["corner"]=="tt"][:2]:
-        expected = {0.8:92, 1.6:163}[row["input_V"]]
-        if abs(row["mapped_code"]-expected) > 1:
-            raise ValueError(f"Reference code mismatch: {row}")
+    check_transfer(rows, reference_points=not args.board_range)
     print(f"Completed {len(rows)} conversions. See {work/'measurements.csv'}")
 
 

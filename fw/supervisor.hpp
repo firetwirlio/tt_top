@@ -56,30 +56,64 @@ template <class Port> class Supervisor {
     uint64_t startup_tick = 0;
     uint32_t startup_budget = 0;
 
+    bool active() const { return mode == State::rising || mode == State::running; }
     bool stop() {
         // Operates independently of host SPI, even if the last transfer failed halfway.
-        port.hold_off();
+        if (mode != State::stopped) port.hold_off();
         mode = State::stopped;
         return false;
     }
+    static bool room(uint64_t elapsed, uint32_t limit, uint32_t reserve) {
+        return elapsed < limit && reserve < limit - elapsed;
+    }
+    bool guard(Sensor source, uint32_t reserve) {
+        if (!active()) return true;
+        const Edge ext = port.edge(Sensor::external);
+        const Edge sample = source == Sensor::sar ? port.edge(source) : ext;
+        const uint64_t now = port.now();
+        // Read the timer after the capture registers (an edge can arrive at any time).
+        if (!ext.count || !sample.count ||
+            !room(now - ext.tick, limits.maximum_age, reserve) ||
+            !room(now - sample.tick, limits.maximum_age, reserve) ||
+            (mode == State::rising && !room(now - startup_tick, startup_budget, reserve)))
+            return stop();
+        return true;
+    }
+    template <class Transfer> bool transfer(Sensor source, Transfer perform) {
+        const uint32_t bound = port.spi_bound();
+        if (!guard(source, bound)) return false;
+        const uint64_t before = port.now();
+        const bool ok = perform();
+        if (active() && (!ok || port.now() - before > bound)) return stop();
+        return ok && guard(source, 0);
+    }
+    bool read(uint8_t addr, uint16_t &word, Sensor source = Sensor::external) {
+        return transfer(source, [&]{ return port.read(addr, word); });
+    }
+    bool write(uint8_t addr, uint16_t word) {
+        return transfer(Sensor::external, [&]{ return port.write(addr, word); });
+    }
     bool set(uint8_t addr, uint16_t value) {
         uint16_t readback;
-        return port.write(addr, value) && port.read(addr, readback) && readback == value;
+        return write(addr, value) && read(addr, readback) && readback == value;
     }
     bool fault_free() {
         uint16_t flags;
-        return port.read(REG_STATUS_ADDR, flags) && flags == 0;
+        return read(REG_STATUS_ADDR, flags) && flags == 0;
     }
 
     bool snapshot(Sensor source, uint16_t &v, uint16_t &i, uint32_t budget) {
         const uint64_t start = port.now();
         uint64_t &baseline = source == Sensor::external ? external_baseline : sar_baseline;
         while (port.now() - start < budget) {
+            if (!guard(source, 0)) return false;
             const Edge a = port.edge(source);
             if (a.count != baseline && port.now() - a.tick <= limits.maximum_age) {
                 uint16_t voltage, current = 0;
-                if (!port.read(source == Sensor::external ? REG_EXT_V_ADDR : REG_SAR_V_ADDR, voltage) ||
-                    (source == Sensor::external && !port.read(REG_EXT_I_ADDR, current))) return false;
+                if (!read(source == Sensor::external ? REG_EXT_V_ADDR : REG_SAR_V_ADDR, voltage, source))
+                    return false;
+                if (port.now() - start >= budget) return false;
+                if (source == Sensor::external && !read(REG_EXT_I_ADDR, current)) return false;
                 const Edge b = port.edge(source);
                 const uint64_t now = port.now();
                 if (a.count == b.count && now - b.tick <= limits.maximum_age &&
@@ -108,12 +142,14 @@ public:
         if (mode == State::stopped || t.period < min_period || t.period > REG_PWM_PERIOD_PERIOD_MASK ||
             t.sample_point >= t.period || t.sar_div > 15 ||
             (t.use_sar && (t.min_acquisition == 0 || sar_low + t.min_acquisition > t.period)) ||
-            l.maximum_age == 0 || l.uvp == 0 || l.ovp >= 0xff0 || l.ocp >= 0xff0 ||
+            port.spi_bound() == 0 || l.maximum_age <= port.spi_bound() || l.uvp == 0 || l.ovp >= 0xff0 || l.ocp >= 0xff0 ||
             ((l.uvp | l.ovp | l.ocp) & 15) != 0 || l.arm_above < l.uvp ||
             l.arm_above > (l.ovp | 15)) return stop();
-        if (!port.read(REG_CTRL_ADDR, control)) return stop();
+        if (!read(REG_CTRL_ADDR, control)) return stop();
         control &= REG_CTRL_DITHER_EN_MASK;
-        if (!set(REG_CTRL_ADDR, control) || port.enabled() || !fault_free()) return stop();
+        if (!set(REG_CTRL_ADDR, control) || port.enabled()) return stop();
+        mode = State::idle;
+        if (!fault_free()) return stop();
 
         // Separate old and new sample windows. Disabling gates alone doesn't stop the ADCs.
         if (!set(REG_ADC_CFG_ADDR, 0)) return stop();
@@ -138,7 +174,8 @@ public:
 
     bool read_external(Pair &pair, uint32_t budget) {
         if (mode == State::idle || mode == State::stopped) return false;
-        return snapshot(Sensor::external, pair.voltage, pair.current, budget);
+        if (snapshot(Sensor::external, pair.voltage, pair.current, budget)) return true;
+        return active() ? stop() : false;
     }
     bool read_sar(uint16_t &code, uint32_t budget) {
         uint16_t unused;
@@ -164,9 +201,9 @@ public:
             pair.voltage > (limits.ovp | 15) || pair.current > (limits.ocp | 15)) return stop();
         startup_tick = port.now();
         startup_budget = rise_deadline;
-        if (!port.write(REG_LOCK_ADDR, REG_UNLOCK_KEY) ||
-            !set(REG_CTRL_ADDR, control | REG_CTRL_ENABLE_MASK) || !port.enabled()) return stop();
         mode = State::rising;
+        if (!write(REG_LOCK_ADDR, REG_UNLOCK_KEY) ||
+            !set(REG_CTRL_ADDR, control | REG_CTRL_ENABLE_MASK) || !port.enabled()) return stop();
         return true;
     }
 

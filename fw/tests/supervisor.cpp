@@ -10,7 +10,7 @@ using psu::State;
 // edge counting models a hardware capture unit clocked from the DUT clock.
 struct Board {
     Vcore_top dut;
-    uint64_t tick = 0;
+    uint64_t tick = 0, held_at = 0, lock_at = 0;
     psu::Edge ext{}, sar{};
     unsigned bit = 0;
     uint32_t adc_word = 0;
@@ -18,7 +18,7 @@ struct Board {
     bool alternate = false, ack = true, held = false, capture_ext = true;
     bool fail_current = false, inject_interrupt = false;
     uint16_t sar_delay = 0;
-    unsigned ext_reads = 0;
+    unsigned ext_reads = 0, cur_reads = 0;
 
     Board() {
         dut.ui_in = 0x52; dut.uio_in = 0; dut.ena = 1;
@@ -54,7 +54,8 @@ struct Board {
     uint64_t now() const { return tick; }
     psu::Edge edge(Sensor s) const { return s == Sensor::external ? ext : sar; }
     bool enabled() const { return (dut.uio_out & 0x80) != 0; }
-    void hold_off() { held = true; pin(6, false); dut.eval(); }
+    uint32_t spi_bound() const { return 107; }
+    void hold_off() { held_at = tick; held = true; pin(6, false); dut.eval(); }
     uint16_t frame(bool read_op, unsigned addr, uint16_t payload) {
         uint32_t cmd = (uint32_t(read_op) << 23) | (addr << 16) | payload;
         uint16_t rx = 0;
@@ -68,10 +69,12 @@ struct Board {
         return rx;
     }
     bool write(uint8_t addr, uint16_t value) {
+        if (addr == REG_LOCK_ADDR) lock_at = tick;
         frame(false, addr, value);
         return true;
     }
     bool read(uint8_t addr, uint16_t &value) {
+        if (addr == REG_EXT_I_ADDR) ++cur_reads;
         if (addr == REG_EXT_I_ADDR && fail_current) return false;
         value = frame(true, addr, 0);
         if (addr == REG_EXT_V_ADDR) {
@@ -180,9 +183,44 @@ int main() {
         b.write(REG_ADC_CFG_ADDR, 250);
         b.delay(1250);
         const auto before=b.ext.count;
-        assert(!d.service(p,600) && b.held && (b.dut.uo_out & 0x1e)==0);
-        assert(b.ext.count == before);
+        const auto late_entry = b.now();
+        assert(!d.service(p,100000) && b.held && (b.dut.uo_out & 0x1e)==0);
+        assert(b.ext.count == before && b.held_at == late_entry);
         std::puts("missing external frames: fail-stop on next service, raw gates forced off");
+    }
+    {
+        // No further captured events. Even a very large caller retry budget must
+        // never postpone the independent inhibit beyond the active age/deadline.
+        for (unsigned sensor=0; sensor<2; ++sensor) {
+            Board b; Driver d(b); psu::Pair p; uint16_t sr;
+            assert(d.prepare(timing,limits) && d.start(25000,5000));
+            assert(d.service(p,5000) && d.state()==State::running);
+            if (sensor == 0) {
+                b.capture_ext=false;
+                while (d.read_external(p,100000)) {}
+            } else {
+                b.ack=false;
+                while (d.read_sar(sr,100000)) {}
+            }
+            const auto last = sensor==0 ? b.ext.tick : b.sar.tick;
+            assert(b.held && b.held_at - last <= limits.maximum_age);
+            std::printf("sensor %u missing: inhibit %llu clocks after last completion (limit %u)\n",
+                sensor, static_cast<unsigned long long>(b.held_at-last), limits.maximum_age);
+        }
+        Board b; Driver d(b); psu::Pair p;
+        b.voltage=0;
+        assert(d.prepare(timing,limits) && d.start(465,5000));
+        assert(!d.service(p,100000) && b.held && b.held_at-b.lock_at<=465);
+        std::printf("short startup: inhibit %llu clocks after LOCK began (limit 465)\n",
+            static_cast<unsigned long long>(b.held_at-b.lock_at));
+    }
+    {
+        Board b; Driver d(b); psu::Pair p{};
+        assert(d.prepare(timing,limits) && d.start(25000,5000));
+        const auto currents=b.cur_reads;
+        b.inject_interrupt=true;  // transport deliberately violates its declared WCET.
+        assert(!d.read_external(p,100000) && b.held && b.cur_reads==currents);
+        std::puts("transport overrun during V read: inhibit before I read");
     }
     {
         assert(psu::valid_live_duties(245 * 16, 0, 250, 5, 5));

@@ -31,6 +31,28 @@ simpoints:
     set: quick
     owner: blake
 
+  - id: env.lint.selftest
+    block: repo
+    req_ids: []
+    tool: python
+    command: python3 scripts/tests/test_lint.py
+    limits: {exit_only: true}
+    runtime_est: 5s
+    inputs: ["scripts/lint.sh", "scripts/tests/test_lint.py"]
+    set: quick
+    owner: blake
+
+  - id: analog.sar.waveform_reader
+    block: sar
+    req_ids: []
+    tool: python
+    command: python3 analog/sim/sar/test_replay.py
+    limits: {exit_only: true}
+    runtime_est: 5s
+    inputs: ["analog/sim/sar/replay.py", "analog/sim/sar/test_replay.py"]
+    set: quick
+    owner: both
+
   - id: env.regmap
     block: regmap
     req_ids: []

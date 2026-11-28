@@ -18,6 +18,15 @@ struct Timing {
     bool use_sar;
     uint16_t min_acquisition;  // Board-qualified minimum SAR sampling clocks.
 };
+struct GateTiming {
+    uint8_t rise, fall;             // Dead time in core clocks.
+    uint16_t watchdog_register;     // WDOG_MAX readback encoding, bits 11:4.
+};
+constexpr GateTiming reset_gate_timing{
+    (REG_DEADTIME_RESET & REG_DEADTIME_RISE_MASK) >> REG_DEADTIME_RISE_LSB,
+    (REG_DEADTIME_RESET & REG_DEADTIME_FALL_MASK) >> REG_DEADTIME_FALL_LSB,
+    REG_WDOG_MAX_RESET
+};
 struct Limits {
     uint16_t ovp, ocp, uvp, arm_above;  // External ADC codes, not physical units.
     uint32_t maximum_age;              // Core clocks, includes conversion/readout latency.
@@ -51,6 +60,7 @@ template <class Port> class Supervisor {
     State mode = State::idle;
     Timing timing{};
     Limits limits{};
+    GateTiming gates{};
     uint16_t control = 0;
     uint64_t external_baseline = 0, sar_baseline = 0;
     uint64_t startup_tick = 0;
@@ -105,10 +115,11 @@ template <class Port> class Supervisor {
     bool snapshot(Sensor source, uint16_t &v, uint16_t &i, uint32_t budget) {
         const uint64_t start = port.now();
         uint64_t &baseline = source == Sensor::external ? external_baseline : sar_baseline;
+        uint64_t skip_generation = baseline;
         while (port.now() - start < budget) {
-            if (!guard(source, 0)) return false;
+            if ((active() && !port.enabled()) || !guard(source, 0)) return false;
             const Edge a = port.edge(source);
-            if (a.count != baseline && port.now() - a.tick <= limits.maximum_age) {
+            if (a.count != skip_generation && port.now() - a.tick <= limits.maximum_age) {
                 uint16_t voltage, current = 0;
                 if (!read(source == Sensor::external ? REG_EXT_V_ADDR : REG_SAR_V_ADDR, voltage, source))
                     return false;
@@ -116,6 +127,7 @@ template <class Port> class Supervisor {
                 if (source == Sensor::external && !read(REG_EXT_I_ADDR, current)) return false;
                 const Edge b = port.edge(source);
                 const uint64_t now = port.now();
+                if (active() && !port.enabled()) return false;
                 if (a.count == b.count && now - b.tick <= limits.maximum_age &&
                     now - start <= budget) {
                     baseline = b.count;
@@ -123,6 +135,9 @@ template <class Port> class Supervisor {
                     i = current;
                     return true;
                 }
+                // A torn read can repeat at the same carrier phase indefinitely. Start
+                // the retry at the next captured edge to use a full conversion interval.
+                skip_generation = b.count;
             }
             port.delay(1);
         }
@@ -134,15 +149,19 @@ public:
     State state() const { return mode; }
 
     // Always disables switching. It never clears fault flags or releases a board inhibit.
-    bool prepare(const Timing &t, const Limits &l) {
+    bool prepare(const Timing &t, const Limits &l, GateTiming g = reset_gate_timing) {
         // The default external ADC needs 32 * 2 * DIV clocks for data, plus framing
         // and the documented strobe/valid latencies. Use DIV=3 for this candidate.
         constexpr unsigned min_period = 2 + 3 + 32 * 2 * 3 + 3 + 4 + 1;
         const unsigned sar_low = 16 + 2 * (unsigned)t.sar_div;
+        const uint64_t pair_bound = uint64_t(port.spi_bound()) * 2;
         if (mode == State::stopped || t.period < min_period || t.period > REG_PWM_PERIOD_PERIOD_MASK ||
             t.sample_point >= t.period || t.sar_div > 15 ||
+            !valid_live_duties(0, 0, t.period, g.rise, g.fall) ||
+            (g.watchdog_register & ~REG_WDOG_MAX_MAX_ON_MASK) != 0 ||
             (t.use_sar && (t.min_acquisition == 0 || sar_low + t.min_acquisition > t.period)) ||
-            port.spi_bound() == 0 || l.maximum_age <= port.spi_bound() || l.uvp == 0 || l.ovp >= 0xff0 || l.ocp >= 0xff0 ||
+            pair_bound == 0 || pair_bound >= t.period || pair_bound >= l.maximum_age ||
+            l.uvp == 0 || l.ovp >= 0xff0 || l.ocp >= 0xff0 ||
             ((l.uvp | l.ovp | l.ocp) & 15) != 0 || l.arm_above < l.uvp ||
             l.arm_above > (l.ovp | 15)) return stop();
         if (!read(REG_CTRL_ADDR, control)) return stop();
@@ -154,7 +173,10 @@ public:
         // Separate old and new sample windows. Disabling gates alone doesn't stop the ADCs.
         if (!set(REG_ADC_CFG_ADDR, 0)) return stop();
         port.delay(2 * REG_PWM_PERIOD_PERIOD_MASK + 64);
-        if (!set(REG_PWM_PERIOD_ADDR, t.period) ||
+        const uint16_t deadtime = (uint16_t(g.fall) << REG_DEADTIME_FALL_LSB) |
+                                  (uint16_t(g.rise) << REG_DEADTIME_RISE_LSB);
+        if (!set(REG_DEADTIME_ADDR, deadtime) || !set(REG_WDOG_MAX_ADDR, g.watchdog_register) ||
+            !set(REG_PWM_PERIOD_ADDR, t.period) ||
             !set(REG_DUTY_BUCK_ADDR, 0) || !set(REG_DUTY_BOOST_ADDR, 0) ||
             !set(REG_OVP_LIM_ADDR, l.ovp) || !set(REG_OCP_LIM_ADDR, l.ocp) ||
             !set(REG_UVP_LIM_ADDR, 0)) return stop();
@@ -168,6 +190,7 @@ public:
         sar_baseline = port.edge(Sensor::sar).count;
         limits = l;
         timing = t;
+        gates = g;
         mode = State::prepared;
         return true;
     }
@@ -204,6 +227,22 @@ public:
         mode = State::rising;
         if (!write(REG_LOCK_ADDR, REG_UNLOCK_KEY) ||
             !set(REG_CTRL_ADDR, control | REG_CTRL_ENABLE_MASK) || !port.enabled()) return stop();
+        return true;
+    }
+
+    // These are two live registers. A hardware watchdog/inhibit must still cover a halted MCU.
+    bool set_duties(uint16_t buck, uint16_t boost) {
+        if (!active()) return false;
+        const unsigned peak = (unsigned(buck > boost ? buck : boost) + 15) / 16;
+        const unsigned max_on = gates.watchdog_register | 15;
+        if (!port.enabled() || !valid_live_duties(buck, boost, timing.period, gates.rise, gates.fall) ||
+            peak > max_on + gates.rise) return stop();
+        uint16_t actual_buck, actual_boost;
+        if (!write(REG_DUTY_BUCK_ADDR, buck) || !port.enabled() ||
+            !write(REG_DUTY_BOOST_ADDR, boost) || !port.enabled() ||
+            !read(REG_DUTY_BUCK_ADDR, actual_buck) || actual_buck != buck ||
+            !read(REG_DUTY_BOOST_ADDR, actual_boost) || actual_boost != boost ||
+            !port.enabled()) return stop();
         return true;
     }
 

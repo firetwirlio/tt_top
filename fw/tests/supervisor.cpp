@@ -16,7 +16,8 @@ struct Board {
     uint32_t adc_word = 0;
     uint16_t voltage = 0x300, current = 0xc00;
     bool alternate = false, ack = true, held = false, capture_ext = true;
-    bool fail_current = false, inject_interrupt = false;
+    bool fail_current = false, inject_interrupt = false, trip_on_current = false;
+    int failed_write = -1, dropped_write = -1;
     uint16_t sar_delay = 0;
     unsigned ext_reads = 0, cur_reads = 0;
 
@@ -69,12 +70,17 @@ struct Board {
         return rx;
     }
     bool write(uint8_t addr, uint16_t value) {
+        if (addr == failed_write) return false;
+        if (addr == dropped_write) return true;
         if (addr == REG_LOCK_ADDR) lock_at = tick;
         frame(false, addr, value);
         return true;
     }
     bool read(uint8_t addr, uint16_t &value) {
-        if (addr == REG_EXT_I_ADDR) ++cur_reads;
+        if (addr == REG_EXT_I_ADDR) {
+            ++cur_reads;
+            if (trip_on_current) pin(4, false);
+        }
         if (addr == REG_EXT_I_ADDR && fail_current) return false;
         value = frame(true, addr, 0);
         if (addr == REG_EXT_V_ADDR) {
@@ -90,6 +96,74 @@ const psu::Timing timing{250, 125, 0, true, 100};
 const psu::Limits limits{0xf00, 0xf00, 0x200, 0x300, 525};
 
 int main() {
+    {
+        Board b; Driver d(b);
+        b.write(REG_DEADTIME_ADDR, 0);
+        b.write(REG_WDOG_MAX_ADDR, 0xff0);
+        assert(d.prepare(timing,limits));
+        auto dt = b.frame(true,REG_DEADTIME_ADDR,0);
+        auto wdog = b.frame(true,REG_WDOG_MAX_ADDR,0);
+        assert(d.start(25000,5000));
+        std::printf("takeover with drive re-enabled, confirmed DEADTIME=0x%x WDOG_MAX=0x%x\n", dt, wdog);
+        assert(dt == REG_DEADTIME_RESET && wdog == REG_WDOG_MAX_RESET);
+    }
+
+    {
+        Board b; Driver d(b); auto t = timing;
+        t.period = 215;  // Two 107-clock transfers, with one clock to spare.
+        assert(d.prepare(t,limits));
+        b.alternate = true;
+        for (unsigned phase = 0; phase < t.period; ++phase) {
+            b.delay(t.period - unsigned(b.now() - b.ext.tick) + phase);
+            psu::Pair p{};
+            assert(d.read_external(p, 4 * t.period));
+            assert((p.voltage == 0x300 && p.current == 0xc00) ||
+                   (p.voltage == 0xc00 && p.current == 0x300));
+        }
+        std::puts("coherent V/I at shortest supported board period, all 215 phases");
+    }
+    {
+        for (unsigned test = 0; test < 4; ++test) {
+            Board b; Driver d(b); auto t = timing; auto l = limits; auto g = psu::reset_gate_timing;
+            if (test == 0) t.period = 214;
+            if (test == 1) l.maximum_age = 214;
+            if (test == 2) g.rise = 0;
+            if (test == 3) g.watchdog_register = 0x101;
+            assert(!d.prepare(t,l,g) && b.held && !b.enabled());
+        }
+    }
+    {
+        const psu::GateTiming g{2, 8, 0x10};  // Effective max-on = 31 clocks.
+        Board b; Driver d(b);
+        assert(d.prepare(timing,limits,g) && d.start(25000,5000));
+        assert(d.set_duties(33*16, 10*16));
+        assert(b.frame(true,REG_DUTY_BUCK_ADDR,0) == 33*16);
+        assert(b.frame(true,REG_DUTY_BOOST_ADDR,0) == 10*16);
+        assert(b.frame(true,REG_DEADTIME_ADDR,0) == (8u << 5 | 2u));
+        assert(b.enabled());
+        // One fractional LSB can add one whole on-clock and trip the watchdog.
+        assert(!d.set_duties(33*16+1, 0) && b.held && !(b.dut.uo_out & 0x1e));
+    }
+    {
+        for (bool silent : {false, true}) {
+            Board b; Driver d(b);
+            assert(d.prepare(timing,limits) && d.start(25000,5000));
+            if (silent) b.dropped_write = REG_DUTY_BOOST_ADDR;
+            else b.failed_write = REG_DUTY_BOOST_ADDR;
+            assert(!d.set_duties(50*16,25*16) && b.held && !(b.dut.uo_out & 0x1e));
+            assert(b.frame(true,REG_DUTY_BUCK_ADDR,0) == 50*16);
+            assert(b.frame(true,REG_DUTY_BOOST_ADDR,0) == 0);
+        }
+        std::puts("live duty guard, watchdog carry boundary, second-frame error and dropped write");
+    }
+    {
+        Board b; Driver d(b); psu::Pair pair{9, 10};
+        assert(d.prepare(timing,limits) && d.start(25000,5000));
+        b.trip_on_current = true;
+        assert(!d.read_external(pair,5000) && b.held && !b.enabled());
+        assert(pair.voltage == 9 && pair.current == 10);
+        std::puts("hardware fault in a coherent current read returned no sample and held inhibit");
+    }
     {
         Board b; Driver d(b);
         assert(d.prepare(timing,limits));

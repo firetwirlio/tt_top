@@ -19,6 +19,8 @@ class Timing:
     dt_fall: int = 5        # DEADTIME.fall counts
     dither: bool = True     # CTRL.dither_en
 
+    wdog_max: int = 271     # effective max-on count, after register padding
+
     @property
     def tclk(self):
         return 1.0 / self.fclk
@@ -48,7 +50,7 @@ class Mapping:
     d_buck_max: float = 0.90    # buck-leg duty held in buck-boost mode
     d_bb_span: float = 0.20     # boost-leg duty span of the buck-boost region
     d_boost_max: float = 0.75   # boost-leg duty limit (M = 4)
-    d_buck_hard: float = 0.95   # absolute buck-leg duty limit in buck mode (hysteresis band)
+    d_buck_hard: float = 0.95   # absolute buck-leg duty limit, including boost
     hyst: float = 0.01          # mode hysteresis, duty units (MODE_HYST)
 
 

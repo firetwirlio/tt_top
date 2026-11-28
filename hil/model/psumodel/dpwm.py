@@ -4,7 +4,7 @@ Controller output u is in 1/16 clock counts (the DUTY register format: 10 b inte
 dither), so u = 16 * period is 100 % buck-leg duty. Regions (Mapping params):
   buck:  D1 = u,           D2 = 0                     (M = D1)
   bb:    D1 = d_buck_max,  D2 = u - d_buck_max        (M = D1 / (1 - D2))
-  boost: D1 = 1,           D2 = u - (d_buck_max + d_bb_span) + d2_b0
+  boost: D1 = d_buck_hard,           D2 = u - (d_buck_max + d_bb_span) + d2_b0
 d2_b0 makes M continuous between bb and boost. Mode changes use hysteresis on u.
 """
 from .params import Mapping, Timing
@@ -50,10 +50,21 @@ class ModeMapper:
     def __init__(self, timing=Timing(), m=Mapping()):
         self.t, self.m = timing, m
         self.full = 16 * timing.period
-        self.t1 = m.d_buck_max * self.full
-        self.t2 = (m.d_buck_max + m.d_bb_span) * self.full
+        # Both dithering phases must leave enough low clocks before the next
+        # period. Apply the watchdog guard to the integer (rounded-up) duty.
+        max_counts = min(timing.period - max(1, timing.dt_fall), timing.wdog_max)
+        if max_counts <= 0:
+            raise ValueError("period and watchdog must allow a positive duty and a low interval")
+        safe_duty = 16 * max_counts
+        self.boost_buck = min(int(m.d_buck_hard * self.full), safe_duty)
+        self.bb_buck = min(int(m.d_buck_max * self.full), self.boost_buck)
+        self.boost_limit = min(int(m.d_boost_max * self.full), safe_duty)
+        if self.bb_buck <= 0:
+            raise ValueError("buck-boost mapping requires a positive buck duty")
+        self.t1 = self.bb_buck
+        self.t2 = self.t1 + m.d_bb_span * self.full
         self.h = m.hyst * self.full
-        self.d2_b0 = 1.0 - (1.0 - m.d_bb_span) / m.d_buck_max
+        self.d2_b0 = 1.0 - (1.0 - m.d_bb_span) * self.boost_buck / self.bb_buck
         self.mode = BUCK
 
     def update_mode(self, u):
@@ -69,13 +80,12 @@ class ModeMapper:
 
     def duties(self, u):
         """Return (d1, d2) in 1/16 counts for the current mode."""
-        f, m = self.full, self.m
         if self.mode == BUCK:
-            return int(min(u, m.d_buck_hard * f)), 0
+            return int(min(max(u, 0), self.boost_buck)), 0
         if self.mode == BB:
-            return int(m.d_buck_max * f), int(min(max(u - self.t1, 0), m.d_boost_max * f))
-        d2 = u - self.t2 + self.d2_b0 * f
-        return f, int(min(max(d2, 0), m.d_boost_max * f))
+            return self.bb_buck, int(min(max(u - self.t1, 0), self.boost_limit))
+        d2 = u - self.t2 + self.d2_b0 * self.full
+        return self.boost_buck, int(min(max(d2, 0), self.boost_limit))
 
     @staticmethod
     def ratio(d1, d2, full):

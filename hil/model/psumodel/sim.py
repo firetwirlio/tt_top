@@ -37,6 +37,7 @@ class Scenario:
     open_loop_u: Optional[Num] = None   # bypass the controller (u in 1/16 counts)
     vc0: float = 0.0
     il0: float = 0.0
+    ovp_write: Optional[int] = None  # host OVP register value for bounded CV targets
 
 
 @dataclass
@@ -71,6 +72,7 @@ class Simulator:
         t, ap = self.t, self.adc_p
         plant = BuckBoostPlant(self.plant_p, s.il0, s.vc0)
         adc = AdcModel(ap)
+        vset_ceiling = adc.voltage_setpoint_ceiling(s.ovp_write)
         mapper = ModeMapper(t, self.map_p)
         ctl = CvCcController(self.ctrl_cfg)
         delay = self.delay_periods()
@@ -106,7 +108,7 @@ class Simulator:
                 u_next = int(_at(s.open_loop_u, k))
                 ctl.cc_active = False
             else:
-                ctl.vset = min(4095, int(_at(s.vset, k) / ap.v_fs * 4096))
+                ctl.vset = max(0, min(vset_ceiling, int(_at(s.vset, k) / ap.v_fs * 4096)))
                 ctl.iset = min(4095, int(_at(s.iset, k) / ap.i_fs * 4096))
                 u_next = ctl.step(vc, ic, mapper.mode)
             pending.append(u_next)

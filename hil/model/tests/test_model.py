@@ -9,7 +9,7 @@ from psumodel import gains  # noqa: E402
 from psumodel.adc import AdcModel  # noqa: E402
 from psumodel.controller import CvCcController  # noqa: E402
 from psumodel.dpwm import BB, BOOST, BUCK, ModeMapper, dithered, leg_segments, period_segments  # noqa: E402
-from psumodel.params import Adc, Controller, Format, Gains, Timing  # noqa: E402
+from psumodel.params import Adc, Controller, Format, Gains, Mapping, Timing  # noqa: E402
 from psumodel.plant import ACTIVE, COMP  # noqa: E402
 from psumodel.sim import Scenario, Simulator  # noqa: E402
 
@@ -41,6 +41,28 @@ class DpwmTests(unittest.TestCase):
         d1, d2 = m.duties(m.t2)
         self.assertAlmostEqual(bb, ModeMapper.ratio(d1, d2, f), places=2)
 
+    def test_duty_caps_survive_dither_and_watchdog(self):
+        for timing in (Timing(), Timing(period=17, dt_fall=1),
+                       Timing(period=512), Timing(period=512, wdog_max=511)):
+            mapper = ModeMapper(timing, Mapping(d_buck_hard=1.0, d_boost_max=1.0))
+            limit = min(timing.period - max(1, timing.dt_fall), timing.wdog_max)
+            for mode in (BUCK, BB, BOOST):
+                mapper.mode = mode
+                for u in (0, mapper.t1, mapper.t2, 16 * timing.period * 2):
+                    for duty in mapper.duties(u):
+                        for phase in range(16):
+                            self.assertLessEqual(dithered(duty, phase, True), limit)
+
+    def test_documented_boost_transition(self):
+        mapper = ModeMapper()
+        for u, mode in ((0, BUCK), (4100, BB), (6500, BOOST), (4100, BB), (0, BUCK)):
+            self.assertEqual(mapper.update_mode(u), mode)
+            d1, d2 = mapper.duties(u)
+            self.assertLessEqual(d1, 3800)
+            self.assertLessEqual(d2, 3000)
+            if mode == BOOST:
+                self.assertEqual(d1, 3800)
+
     def test_mode_hysteresis(self):
         m = ModeMapper()
         m.update_mode(m.t1 + m.h + 1)
@@ -61,6 +83,20 @@ class AdcTests(unittest.TestCase):
         self.assertEqual(a.v_code(7.5), 128 << 4)
         self.assertEqual(a.v_code(-1.0), 0)
         self.assertEqual(a.v_code(99.0), 255 << 4)
+
+
+    def test_ovp_quantization_and_target_ceiling(self):
+        for bits in range(1, 13):
+            adc = AdcModel(Adc(bits=bits))
+            stride = 1 << (12 - bits)
+            ceiling = adc.voltage_setpoint_ceiling()
+            self.assertEqual(ceiling % stride, 0)
+            self.assertLess(ceiling, adc.v_code(15))
+            self.assertLessEqual(ceiling, 0xFEF)
+            with self.assertRaises(ValueError):
+                adc.voltage_setpoint_ceiling(0xFFF)
+        self.assertEqual(AdcModel().voltage_setpoint_ceiling(0xEA0), 0xEA0)
+        self.assertEqual(AdcModel(Adc(bits=12)).voltage_setpoint_ceiling(0xEA0), 0xEAF)
 
 
 class ControllerTests(unittest.TestCase):
@@ -94,6 +130,14 @@ class PlantTests(unittest.TestCase):
             Scenario(periods=3000, vin=20.0, r_load=10.0, open_loop_u=0.6 * 4000))
         v = tr.vout[-200:].mean()
         self.assertTrue(11.0 < v < 12.0, v)     # 12 V ideal, minus dead-time and DCR losses
+
+    def test_fullscale_boost_target_preserves_feedback_headroom(self):
+        ctrl = Controller(v_gains=dict(gains.V_GAINS), i_gains=dict(gains.I_GAINS))
+        tr = Simulator(ctrl, adc=Adc(bits=8, v_fs=15.0)).run(
+            Scenario(periods=8000, vin=5.0, vset=15.0, r_load=15.0 / 0.9))
+        self.assertEqual(tr.mode[-1], BOOST)
+        self.assertAlmostEqual(tr.vout[-16:].mean(), 15.0, delta=0.15)
+        self.assertLess(tr.vmax.max(), 15.2)
 
     def test_closed_loop_buck_regulates(self):
         ctrl = Controller(v_gains=dict(gains.V_GAINS), i_gains=dict(gains.I_GAINS))

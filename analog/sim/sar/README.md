@@ -13,6 +13,18 @@ Magic flattens the macro and retains capacitances above 0.01 fF. Keep the 5 nm g
 - The two physical poly resistors identify the on-chip reference node in the flattened netlist. The replay checks both resistor lengths and connections, along with the six 14 × 30 µm MIM capacitors between the reference and ground. The CSV shows the reference before conversion, its minimum and maximum over the conversion and early recovery window, and its value 100 ns before the next nominal sample. Input transitions during the intervening sampling phase are intentional. These are reference voltages stimulated by the ADC itself.
 - The normal board design range is approximately 0.70–1.45 V at `ua[0]`. The fast/−40 °C measurements at higher voltages probe the documented error region. A repeatable transient with ideal input and a fixed process corner cannot establish the probability of an intermittent or mismatch-induced error.
 
+## Measured reference response
+
+The 21 conversions in [reference-conversions.csv](reference-conversions.csv) use the GDS, tools and models identified above. The voltage sequence was 0.80, 1.60, 0.70, 1.20, 1.45, 1.55 and 1.60 V. The nominal checks produced codes 93 and 164 at the first two inputs. Each corner completed all seven conversions. The largest voltage drop is measured from the value at the falling clock threshold to the lowest value during the next 800 ns, including the 40 ns observation lead-in. Recovery is the reference voltage 4.9 µs after the edge, rounded to 10 µV.
+
+| Process and temperature | Largest reference drop (mV) | Recovered reference (V) | Shortest DONE pulse (ns) | Latest data after DONE (ns) |
+| --- | ---: | ---: | ---: | ---: |
+| TT | 54.70 | 1.18652 | 279.44 | 0.547 |
+| FF | 55.67 | 1.18743 | 290.13 | 0.397 |
+| SS | 54.99 | 1.18531 | 263.84 | 0.763 |
+
+The reference response includes switching charge from the extracted ADC with an ideal input source and unloaded output pins. The analog owner still needs to determine allowable error over process, mismatch and the intended board loading. The data-to-DONE delays are inputs to the routed bus capture check.
+
 ## Release review
 
 The 88 missing-terminal warnings in the independent baseline all localized to the original `SUNSAR_PCHDL` (45) and `SUNSAR_NCHDL` (43) device-cell layouts. In the baseline, 66 fall under the tap-cell hierarchy and 22 under the comparator kickback cell. All 45 PMOS and 33 NMOS have all four extracted terminals at the same supply. The remaining 10 NMOS have distinct gate and bulk connections, with source and drain joined at two internal comparator nodes. This is consistent with the five drain/source-strapped MN1–MN5 instances in each of the two kickback cells in the connectivity SPICE. `warning-devices.csv` links each new warning rectangle to its flattened transistor record. Review unexpected topology or counts and obtain the analog owner's disposition. Retain the logs with the candidate and document changes to the warnings. The port-level interconnect, corner responses, and correct reference-device dimensions do not by themselves classify these warnings as harmless.

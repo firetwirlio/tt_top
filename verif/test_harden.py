@@ -56,7 +56,10 @@ def copy_runner_fixture(work):
         path = tools / name
         path.write_text("#!/bin/sh\nset -eu\n" + body + "\n")
         path.chmod(0o755)
-    return dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", PDK_ROOT="/fixture", USE_CONTAINER="0")
+    env = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}", PDK_ROOT="/fixture", RUN_TAG="latest")
+    for variable in ("MAKEFLAGS", "GNUMAKEFLAGS", "MFLAGS"):
+        env.pop(variable, None)
+    return env
 
 
 def main():
@@ -97,7 +100,7 @@ def main():
             if (direct.returncode == 0) != expected or (" FAIL" in direct.stdout) == expected:
                 raise AssertionError(f"{case} direct:\n{direct.stdout}")
             if case in ("valid", "wrong_layer", "missing_lef", "slew"):
-                result = invoke(["make", "-s", "full"], cwd=work, env=env)
+                result = invoke(["make", "-s", "USE_CONTAINER=0", "full"], cwd=work, env=env)
                 if (result.returncode == 0) != expected:
                     raise AssertionError(f"{case} make full:\n{result.stdout}")
                 if expected:
@@ -112,7 +115,7 @@ def main():
         macro = work / "layout/lef/sar_adc_wrap.lef"
         with macro.open("a") as fout:
             fout.write("\n# fixture modification\n")
-        result = invoke(["make", "-s", "harden"], cwd=work, env=env)
+        result = invoke(["make", "-s", "USE_CONTAINER=0", "harden"], cwd=work, env=env)
         if not result.returncode or "unreviewed SAR view" not in result.stdout:
             raise AssertionError(result.stdout)
         print("@@CHECK harden_checker.changed_input PASS")

@@ -60,12 +60,8 @@ module tb_protect;
 
     // ---------------------------------------------------------------- REQ-05 monitor
     int or_n = 0, or_err = 0, rst_err = 0;
-    event chk_e;
-    always @(fault_ovp or fault_uvp or fault_ocp_dig or fault_out or rst_n)
-        fork
-            #0.01 -> chk_e;
-        join_none
-    always @(chk_e) begin
+    always @(fault_ovp or fault_uvp or fault_ocp_dig or fault_out or rst_n) begin
+        #0.01;
         or_n++;
         if (fault_out !== (fault_ovp | fault_uvp | fault_ocp_dig) || $isunknown(fault_out)) begin
             or_err++;

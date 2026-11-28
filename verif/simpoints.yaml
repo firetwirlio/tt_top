@@ -166,3 +166,25 @@ simpoints:
     inputs: ["rtl/src/spi_slave/*", "rtl/tb/spi_slave/*", "rtl/regmap/gen/regmap_pkg.vhd"]
     set: full
     owner: blake
+
+  - id: rtl.cv_cc.contract
+    block: cv_cc
+    req_ids: [REQ-cv_cc-01, REQ-cv_cc-02, REQ-cv_cc-03, REQ-cv_cc-05, REQ-cv_cc-06, REQ-cv_cc-07]
+    tool: xsim
+    command: rtl/tb/cv_cc/run_cv_cc_tb.sh
+    limits: {}
+    runtime_est: 1m
+    inputs: ["rtl/src/cv_cc/*", "rtl/tb/cv_cc/*", "rtl/regmap/gen/regmap_pkg.vhd", "hil/model/psumodel/*"]
+    set: full
+    owner: blake
+
+  - id: rtl.mode_fsm.contract
+    block: mode_fsm
+    req_ids: [REQ-mode_fsm-01, REQ-mode_fsm-02, REQ-mode_fsm-03, REQ-mode_fsm-04, REQ-mode_fsm-05, REQ-mode_fsm-06, REQ-mode_fsm-07]
+    tool: xsim
+    command: rtl/tb/mode_fsm/run_mode_fsm_tb.sh
+    limits: {}
+    runtime_est: 30s
+    inputs: ["rtl/src/mode_fsm/*", "rtl/tb/mode_fsm/*", "rtl/regmap/gen/regmap_pkg.vhd"]
+    set: full
+    owner: blake

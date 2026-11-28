@@ -221,7 +221,7 @@ simpoints:
     command: make -s test-boost-loop
     limits: {exit_only: true}
     runtime_est: 6m
-    inputs: ["hil/model/psumodel/*", "hil/model/tests/boost_loop/*", "hil/plant_rtl/buckboost_plant.vhd", "rtl/src/**", "rtl/regmap/gen/*", "Makefile"]
+    inputs: ["hil/model/psumodel/*", "hil/model/tests/boost_loop/*", "hil/model/qualify_boost.py", "hil/plant_rtl/buckboost_plant.vhd", "rtl/src/**", "rtl/regmap/gen/*", "Makefile"]
     set: full
     owner: blake
 

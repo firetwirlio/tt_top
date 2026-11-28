@@ -3,11 +3,13 @@ library ieee;
 use ieee.std_logic_1164.all;
 use std.env.all;
 
-entity tb_sar_settling is end entity;
+entity tb_sar_settling is
+  generic (settle_ps : natural := 1000);
+end entity;
 
 architecture test of tb_sar_settling is
   constant period : time := 20 ns;
-  constant settle : time := 1 ns;
+  constant settle : time := settle_ps * 1 ps;
   constant phase_step : time := 1 ps;
 
   signal clk, rst_n, strobe, done, valid : std_logic := '0';
@@ -73,7 +75,8 @@ begin
         assert captures = cases report "Expected one valid cycle per conversion" severity failure;
       end loop;
     end loop;
-    report "@@CHECK sar_if.data_settling PASS value=" & integer'image(cases);
+    report "@@CHECK sar_if.data_settling_" & integer'image(settle_ps) & "ps PASS value=" &
+           integer'image(cases);
     finish;
   end process;
 end architecture;

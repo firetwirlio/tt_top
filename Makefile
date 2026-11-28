@@ -58,7 +58,9 @@ else
 	    ../../rtl/src/sync2/sync2.vhd ../../rtl/src/sar_if/sar_if.vhd ../../verif/sar_if/tb_sar_settling.vhd \
 	    ../../verif/sar_if/tb_sar_rearm.vhd
 	cd build/sar-settling && "$(GHDL)" -e --std=08 tb_sar_settling
-	set -o pipefail; cd build/sar-settling && "$(GHDL)" -r --std=08 tb_sar_settling --assert-level=error | sed 's/^.*(report note): \(@@CHECK .*\)$$/\1/'
+	set -o pipefail; cd build/sar-settling && for skew in 1000 1100; do \
+	    "$(GHDL)" -r --std=08 tb_sar_settling -gsettle_ps=$$skew --assert-level=error || exit 1; \
+	done | sed 's/^.*(report note): \(@@CHECK .*\)$$/\1/'
 	cd build/sar-settling && "$(GHDL)" -e --std=08 tb_sar_rearm
 	set -o pipefail; cd build/sar-settling && for timeout in 54 64 65; do \
 	    "$(GHDL)" -r --std=08 tb_sar_rearm -gtimeout_clks=$$timeout --assert-level=error || exit 1; \

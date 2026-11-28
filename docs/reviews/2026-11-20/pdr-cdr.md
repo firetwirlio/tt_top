@@ -78,27 +78,28 @@ PL_RESIZER_MAX_SLEW_MARGIN, or a lower MAX_FANOUT_CONSTRAINT on its own.
 ## Boost clamp in firmware: the risk in detail (Q9, decided: firmware)
 
 The silicon 0.75 boost-duty cap lived in mode_fsm and only acted in closed loop. Now nothing in
-silicon limits DUTY_BOOST. dpwm still keeps dead time on every duty, and gate_safety still
-interlocks each leg, so shoot-through stays impossible. Two failure modes remain.
+silicon limits DUTY_BOOST. The digital interlock prevents simultaneous gate commands on
+one leg. A direct reversal between the two continuous-drive endpoints can omit blanking.
+Physical switch turnoff and driver interlock still require board qualification.
 
 **1. Q3 held on (DUTY_BOOST >= PWM_PERIOD, a firmware bug or a corrupted write).** In boost
 mode Q1 is also on, so the full Vin sits across the inductor (L = 22 uH). The current ramps at
 Vin / L. gate_safety stops it only when the watchdog trips, after WDOG_MAX + 1 clk.
 
-| Vin | di/dt | Extra current at reset WDOG_MAX (4095 clk = 82 us) | At WDOG_MAX = 271 clk (5.4 us) |
+| Vin | di/dt | Extra current at the pre-November 25 reset (4095 clk ≈ 82 µs) | At the current reset (271 clk = 5.42 µs) |
 | --- | --- | --- | --- |
 | 5 V | 0.23 A/us | about 19 A | about 1.2 A |
 | 12 V | 0.55 A/us | about 45 A | about 3.0 A |
 | 20 V | 0.91 A/us | about 74 A | about 4.9 A |
 
-At the reset value the watchdog is far too late: the inductor saturates and the switches fail
-first. Three guards cover this case:
+The original 4095-clock interval allowed the modeled current to exceed the intended operating range.
+Board protection must also handle the current rise within the shorter interval.
 
 - **Pin OCP (ui[4], ocp_n), the only sub-microsecond guard.** A board comparator on the switch or
   inductor current forces Q1..Q4 low combinationally (REQ-gate_safety-04), with no firmware
   involved. On this board it is mandatory.
 - **Digital OCP.** It uses EXT_I once per period and needs 2 consecutive pairs: at least 10 us.
-- **The watchdog**, but only once firmware has lowered WDOG_MAX.
+- **The watchdog** limits consecutive high clocks on Q1 and Q3. The November 25 revision resets to 271 clocks.
 
 **2. Boost duty too high but below 100 % (for example 0.9 instead of 0.75).**
 - The ideal gain 1/(1-D) climbs past 4, and Vout runs toward 10 x Vin.
@@ -109,16 +110,21 @@ first. Three guards cover this case:
 **What makes the firmware-only clamp acceptable.**
 1. **Firmware clamps in one place.** A single function writes DUTY_BOOST and clamps it to
    0.75 x PWM_PERIOD (187 counts at 250).
-2. **Firmware sets the guards before enabling.** WDOG_MAX = 0x110 (271 clk, just over one
+2. **Firmware sets the guards before enabling.** WDOG_MAX = 0x0100 (271 clk, just over one
    period), plus OVP_LIM and OCP_LIM, all before the unlock + enable. It never raises
    PWM_PERIOD without first raising WDOG_MAX, which is locked and needs the key while enabled.
 3. **The board fits the ocp_n comparator.**
-4. **Recommended, no area cost: change the WDOG_MAX reset from 0xFF (4095 clk) to 0x10
-   (271 clk).** Then a firmware that forgets item 2 is still protected. The catch is that
-   firmware must raise WDOG_MAX before it sets a PWM period above about 270 clk. This is a
-   safety default, so it needs your yes (Q13). **Done 2026-11-25 (D-20261125-wdog-reset).**
-   The full explanation for a junior engineer is in
-   [boost-clamp-risk-explained.md](boost-clamp-risk-explained.md).
+4. **Watchdog encoding since November 25.** Readback returns bits 11:4 in place with
+   four low zeros. The high-time limit in clocks is the readback value plus 15.
+   A sustained high command trips on the following clock.
+
+   | Register readback | High-time limit | Trip clock |
+   |---|---:|---:|
+   | `0x0100` (current reset) | 271 | 272 |
+   | `0x0110` | 287 | 288 |
+   | `0x0FF0` (former reset encoding) | 4095 | 4096 |
+
+   [Watchdog reset decision](../../decisions/D-20261125-wdog-reset.md)
 
 ## HIL firmware loop rate and tolerance (Q8): the options
 

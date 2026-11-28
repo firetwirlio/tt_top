@@ -19,6 +19,10 @@ python3 hil/model/first_numbers.py          # regenerate the report
 python3 hil/model/tests/test_model.py       # self-test
 ```
 
+In the dual-channel reference model, `Trace.vout` and `Trace.iout` are indexed by the carrier period of the physical observation. A current aperture after rollover pairs with the voltage captured at the start of its own frame. During startup the trace carries NaN for current until its first sample. The model reports `current_sample_lag_periods` and `delay_periods` in `Trace.meta`. A sample count outside the carrier period raises a configuration error because the DPWM produces no strobe. This schedule is a model of conversion and compute latency. Use the pin-level bench for serial ADC busy timing.
+
+The switched plant tests each dead leg's body-diode bias at zero current, stops a conducting diode at its zero crossing to clock resolution and disconnects the constant-current load when capacitor voltage is nonpositive. The output ESR uses the current in the conducting output path.
+
 ## Firmware-loop reference
 
 The round-three controller keeps the independent 271-clock watchdog at its reset setting.

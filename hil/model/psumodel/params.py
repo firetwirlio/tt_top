@@ -18,7 +18,6 @@ class Timing:
     dt_rise: int = 5        # DEADTIME.rise counts
     dt_fall: int = 5        # DEADTIME.fall counts
     dither: bool = True     # CTRL.dither_en
-
     wdog_max: int = 271     # effective max-on count, after register padding
 
     @property
@@ -49,7 +48,7 @@ class Mapping:
     """Controller output u (1/16 count units) -> leg duties. Shared by all modes; see dpwm.map_u."""
     d_buck_max: float = 0.90    # buck-leg duty held in buck-boost mode
     d_bb_span: float = 0.20     # boost-leg duty span of the buck-boost region
-    d_boost_max: float = 0.75   # boost-leg duty limit (M = 4)
+    d_boost_max: float = 0.75   # boost-leg duty limit (ideal M = 0.95 / 0.25 in boost)
     d_buck_hard: float = 0.95   # absolute buck-leg duty limit, including boost
     hyst: float = 0.01          # mode hysteresis, duty units (MODE_HYST)
 

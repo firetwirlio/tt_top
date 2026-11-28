@@ -127,7 +127,7 @@ module tb_boost_loop;
     end
   end
 
-  int vr, ir, d1, d2, status, identity;
+  int vr, ir, d1, d2, status, identity, ovp_write;
   time next_update;
   initial begin
     qualify = $test$plusargs("qualify");
@@ -138,6 +138,11 @@ module tb_boost_loop;
     #165; rst_n = 1; #200;
     rd(0, identity);
     if (identity != 16'h2601) $fatal(1, "incorrect device ID");
+    if ($value$plusargs("ovp_write=%d", ovp_write)) begin
+      if (ovp_write < 0 || ovp_write > 4095) $fatal(1, "invalid OVP write");
+      wr('h19, ovp_write);
+      #1760; // 3240 ns frame + padding = one 5 us PWM period; preserve host/PWM phase.
+    end
     wr(4, 16'ha5c3);
     wr(2, 33);
     next_update = $time;
@@ -156,7 +161,10 @@ module tb_boost_loop;
       if ($fscanf(32'h80000000, "%d %d", d1, d2) != 2) $fatal(1, "host stopped");
       wr(9, d1);
       wr(10, d2);
-      if (!dbg[7] || !uo[7]) $fatal(1, "fault or disable at host update %0d", k);
+      if (!dbg[7] || !uo[7]) begin
+        rd(3, status);
+        $fatal(1, "fault or disable at host update %0d (K=%0d STATUS=%04h)", k, k_pwm, status);
+      end
       next_update += 5000 * k_pwm;
       #(next_update - $time);
     end

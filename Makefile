@@ -77,6 +77,10 @@ quick: ## Fast sim-point subset (dev loop, agents)
 full: ## Every sim point in verif/simpoints.yaml (the PR gate); records check counts
 	$(RUNNER) --set full --record
 
+.PHONY: prove-gate-commands
+prove-gate-commands: ## Prove the gate interlock and asynchronous shutdown commands at the top pins
+	$(CTR) verif/gate_safety/prove.sh
+
 .PHONY: sar-pex
 sar-pex: ## Extract the shipped SAR GDS and check ADC conversions on SKY130A
 	$(CTR) $(PY) analog/sim/sar/replay.py $(SAR_PEX_ARGS)

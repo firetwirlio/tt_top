@@ -1,0 +1,14 @@
+read_verilog candidate.v properties.v
+hierarchy -top gate_properties
+proc
+flatten
+# Check arbitrary stored state, including unreachable states, at the register outputs.
+cutpoint t:$adff t:$dff t:$adffe t:$dffe
+opt -full
+select -module gate_properties
+sat -verify -prove unsafe 0 -show gates -show unsafe
+# Each output can actually assert. A permanent gate-off cannot pass this proof.
+sat -falsify -prove gates[0] 0
+sat -falsify -prove gates[1] 0
+sat -falsify -prove gates[2] 0
+sat -falsify -prove gates[3] 0

@@ -122,6 +122,17 @@ simpoints:
     set: quick
     owner: blake
 
+  - id: release.gate.commands
+    block: tt_top
+    req_ids: []
+    tool: yosys
+    command: make -s prove-gate-commands
+    limits: {}
+    runtime_est: 10s
+    inputs: ["verif/gate_safety/*", "rtl/src/**", "rtl/regmap/gen/regmap_pkg.vhd", "layout/digital/tt_um_cdbn_psu/sources.txt", "scripts/vhdl2v.sh", "Makefile"]
+    set: full
+    owner: blake
+
   - id: release.bringup.pins
     block: tt_top
     req_ids: []

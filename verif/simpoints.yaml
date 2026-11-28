@@ -236,6 +236,17 @@ simpoints:
     set: full
     owner: both
 
+  - id: rtl.sar_if.ownership
+    block: sar_if
+    req_ids: []
+    tool: yosys
+    command: make -s sar-ownership
+    limits: {}
+    runtime_est: 10s
+    inputs: ["verif/sar_if/ownership.*", "rtl/src/sar_if/*", "rtl/src/sync2/*", "rtl/regmap/gen/regmap_pkg.vhd", "Makefile"]
+    set: full
+    owner: both
+
   - id: rtl.gate_safety.contract
     block: gate_safety
     req_ids: [REQ-gate_safety-01, REQ-gate_safety-02, REQ-gate_safety-03, REQ-gate_safety-04,

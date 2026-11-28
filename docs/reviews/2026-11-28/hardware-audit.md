@@ -29,7 +29,7 @@ The status below applies to the reviewed PRs. **Fixed** identifies the specific 
 | REL-02 | P1 | Fixed in exporter | Publication now checks current harden inputs, outputs, geometry and metrics, plus a passing pinned precheck for the same staged bytes. The full verification run always stages privately. See the release fault injections below. |
 | REL-03 | P1 | Fixed in public PR | Datasheet and metadata agree with the firmware-controlled top. Wrapped GHDL SPI bring-up reads the expected chip ID, asserts and clears kill, reads both converter interfaces and keeps all four gate commands low. |
 | PHY-02 | P1 | Partial | The routed and strengthened SAR abstracts have matching GDS/SPICE and all 16 pin rectangles. Their routing obstructions differ. Supply checks now use the placed macro at (0.46, 2.72) µm. Archive extracted reports for the chosen abstract and rebuilt top. |
-| PHY-03 | P1 | Partial | All four raw shutdown sources are checked at all four command outputs. Digital logic and an enumerated timing report cannot establish physical turnoff at the gate driver. Extract all 16 paths from the final route and correlate system turnoff. |
+| PHY-03 | P1 | Partial | OpenSTA returned 576 min/max path reports across three libraries, three loads and two I/O budgets for all 16 shutdown paths. At the slow corner the largest modeled delay grew from 2.142 ns at 30 fF to 13.472 ns at 500 fF, with no routed wire RC. Digital logic and an enumerated timing report cannot establish physical turnoff at the gate driver. Extract all 16 paths from the final route and correlate system turnoff. |
 | TOOL-01 | P1 | Fixed in hardening flow | Failed metrics or invalid physical views make the harden gate fail. Its regression now also rejects the obsolete supply connections and a positive slow-corner violation count. |
 | PWR-03 | P1 | Open | A 25 ns raw kill allowed Q1 to reassert for 33 ns before sticky capture. The 64 ns control stayed off. Verify a latch or guaranteed pulse width and the actual board driver delay. |
 | ADC-02 | P1 | Open | A frozen in-range ADC produced 20 apparently valid frames in 100 µs with Q1 still switching. A separate stuck-low test returned zero on both channels while frame-complete continued pulsing. Qualify an independent overvoltage path and sensor diagnostics. |
@@ -41,12 +41,12 @@ The status below applies to the reviewed PRs. **Fixed** identifies the specific 
 | FW-03 | P1 | Partial | Closed-loop tests exercise both 20 and 10 kHz hosts. End-to-end MCU execution time, bus latency under load, control gains and agreed operating limits still require qualification. |
 | FW-04 | P1 | Partial | The host validates both commanded duties and asserts inhibit on a returned I/O failure or mismatched readback. Two independently writable live registers still expose a torn command if the MCU stops between them. |
 | FW-05 | P1 | Partial | Load and source disturbances were repeated with the switching plant and serial ADC. The operating limits and actual board component values still require qualification. See the power results below. |
-| ANA-02 | P1 | Fixed in PR 45 | All six capacitor instances and two divider resistors match the corrected schematic. Doubling one primitive or an entire bank used to pass the comparison. All three mutations now fail. Full-chip LVS remains a release gate. |
+| ANA-02 | P1 | Fixed in PR 45 | All six capacitor instances and two divider resistors match the corrected schematic. The analog branch also records its source decision as proposed; review is pending. Doubling one primitive or an entire bank used to pass the comparison. All three mutations now fail. Full-chip LVS remains a release gate. |
 | ANA-03 | P1 | Open | A passing waveform within the tested SAR-pin range cannot establish the board's bias, startup at zero output, source impedance or cold input-history performance. |
 | SAR-01 | P1 | Fixed in host read path | Host consumption requires a recent, unconsumed SAR-complete edge. A plain register read still returns the last result. |
 | SAR-03 | P1 | Partial | The wrapper allows an additional clock for data settling. Extracted timing is available at the macro pins; the final routed bus-to-DONE skew and synchronizer loads still need signoff. |
 | PHY-04 | P2 | Open | Reset assertion reaches the gates immediately. Clean asynchronous reset release still needs an upstream guarantee or measured recovery/removal at the flops. |
-| PHY-05 | P2 | Partial | Standalone KLayout ran 99 FEOL, 92 BEOL and 75 off-grid rule categories with zero markers on the frozen macro. Bad-geometry controls produced 2, 3 and 8 markers. The two earlier 1.27 µm-resistor Magic markers remain a deck/streamout disposition. |
+| PHY-05 | P2 | Partial | Standalone KLayout ran 99 FEOL, 92 BEOL and 75 off-grid rule categories with zero markers on the frozen macro. Bad-geometry controls produced 2, 3 and 8 markers. Fresh Magic import on the 5 nm grid reproduced the two 1.27 µm-resistor markers. Resolve this tool/streamout difference on the final top. |
 | DOC-01 | P2 | Fixed | The bring-up review and host guide now distinguish the 271-clock reset limit from the 287-clock limit at 0x0110. Pin tests check the actual trip clocks, including 272 at 0x0100 and 288 at 0x0110. |
 | SAR-02 | P2 | Partial | A DONE sampled on or before the next launch used to publish an old result. The fix ignores that synchronized edge without using the metastability-prone first stage. An old physical response first arriving after a launch still needs an analog bound or explicit transaction identity. |
 | VER-01 | P2 | Fixed in contract benches | Four SystemVerilog benches now run directly under Verilator. The DPWM samples, delayed shutdown/protection monitors and SAR edge timestamps execute across three seeds. |
@@ -83,7 +83,7 @@ The external ADC model follows the selected interface class. Each 16-clock trans
 |---|---|
 | Contract benches | On the pulled release RTL, the independent GHDL/Verilator replay with the historical bench adapters passed 509 runtime checks at each of three seeds plus the register-table comparison. The final PR RTL at `2c8a230` passed the same 1,527 runtime checks with the committed benches directly, plus the table comparison. Includes reduced/full core benches, three SAR configurations, two SPI-master divisors and 1,000 generated DPWM vectors. |
 | Shutdown logic | Yosys proved arbitrary register state cannot command both devices in either leg or keep a gate high under reset, deselect, raw kill or raw OCP. Each of the four physical command outputs had a high-state witness. Constant overlapping gates failed the safety assertion; forcing the outputs low failed the reachability control. Separate GHDL replay covered 512 gate/permission combinations and 1,534 threshold sequences. |
-| SAR crossing | 40,000 phase/settling cases plus 1,920 rearm cases across 16 dividers and three timeout settings passed. Induction proved each valid result requires a raw DONE rise sampled after launch, under the proof's reset model. The old RTL produced a counterexample; holding valid low failed the reachability check. |
+| SAR crossing | 80,000 phase/settling cases spanning both 1.0 and 1.1 ns of data lag, plus 1,920 rearm cases across 16 dividers and three timeout settings passed. Induction proved each valid result requires a raw DONE rise sampled after launch, under the proof's reset model. The old RTL produced a counterexample; holding valid low failed the reachability check. |
 | Area | GHDL/Yosys/ABC mapped the updated core to 17,073.88 µm² and 374 flip-flops in the SKY130 HD typical library. The same mapping of the earlier round-three RTL measured 16,739.80 µm² and 364 flip-flops. The increase is 334.07 µm², about 2.0%. This is a cell-area estimate; routing, pads and the analog macro are outside it. |
 | FPGA and host simulations | The standalone FPGA plant passed 26 checks over 1,332,141 clocks, including 100,000 gate-off clocks at zero current. The FPGA HIL scoreboard passed 25 checks. The UART bridge passed 14 checks at each of two parameter settings. These runs used the translated digital designs and testbenches. |
 
@@ -98,3 +98,28 @@ The external ADC model follows the selected interface class. Each 16-clock trans
 | Public submission | Documentation passed on `145d24f`. GDS packaging failed when copying `gds/tt_um_cdbn_psu.gds`; precheck and viewer were skipped. | A passing documentation job and the older private precheck cover different deliverables. The public layout remains a release blocker. |
 
 [Full power-stage matrix, trial gains and reproduction commands](power-stage.md) · [Public documentation run](https://github.com/firetwirlio/CDBN-TTO-SKY26D-analog/actions/runs/46178725502) · [Public layout run](https://github.com/firetwirlio/CDBN-TTO-SKY26D-analog/actions/runs/46178725698)
+
+## Reproduce the checks
+
+Use the PR branch from the repository root. The portable contract replay requires GHDL, Verilator, a C++ toolchain, Python, NumPy and PyYAML. The proofs require Yosys. The analog extraction requires the SKY130A PDK, Magic and ngspice. The project build server supplies the native Xilinx tools and the pinned hardening environment.
+
+```sh
+python3 verif/portable/run_contracts.py --jobs 2
+make USE_CONTAINER=0 test-host-supervisor test-boost-loop
+make USE_CONTAINER=0 prove-gate-commands sar-ownership sar-settling
+bash verif/submission/bringup.sh
+python3 verif/test_harden.py
+python3 scripts/tests/test_export.py
+python3 scripts/tests/test_lint.py
+python3 analog/sim/sar/test_replay.py
+make sar-pex
+```
+
+The last command characterizes the extracted macro. A failing physical corner is an audit result. Preserve the measured CSV and solver settings with the result. The unit tests and synthetic packaging fixtures exercise failure detection; they cannot supply a production layout artifact. [Mapped timing and geometry replay](physical-verification.md) · [Analog extraction procedure](../../../analog/sim/sar/README.md)
+
+## Signoff still needed
+
+1. Blake and Calvin must select the final macro views, disposition the 88 extraction warnings, and bound the SAR supply, input range, source impedance and data timing.
+2. Reharden the revised RTL. Resolve the 58 violations or record an approved disposition against the new endpoints, then obtain extracted shutdown timing, full-chip LVS, DRC, antenna and TT precheck for that exact layout.
+3. Qualify the external ADC, independent inhibit and overvoltage response, reset release, driver blanking and actual loop deadline on the board. Repeat the failing load and line transitions with the measured component values.
+4. Run the project's native full suite on the build server. Publish the approved bytes, update the private gitlink, and obtain a green public GDS and precheck run for the submission commit.

@@ -80,7 +80,7 @@ def layout_devices(path):
         block, *pins = header.split()
         blocks[block] = (pins, body)
     result = Counter()
-    def expand(name, ports):
+    def expand(name, ports, copies):
         pins,body = blocks[name]
         if len(pins) != len(ports):
             raise ValueError(f"Bad port count for {name}")
@@ -94,12 +94,32 @@ def layout_devices(path):
             idx = next(i for i,w in enumerate(words) if w.startswith("sky130_fd_pr__"))
             model = words[idx]
             terminals = [nets[w] for w in words[:idx]]
+            params = {k.lower(): v for k, v in attrs(" ".join(words[idx+1:])).items()}
+            aliases = {"m"}
             if model in blocks:
-                expand(model, terminals)
+                allowed = aliases
+            elif "__cap_mim_" in model:
+                aliases.add("mf")
+                allowed = aliases | {"l", "w"}
             else:
-                result[canonical(model.removeprefix("sky130_fd_pr__"), terminals,
-                                 attrs(" ".join(words[idx+1:])))] += 1
-    expand("sar_ref", blocks["sar_ref"][0])
+                aliases.add("mult")
+                allowed = aliases | {"l"}
+            unsupported = params.keys() - allowed
+            if unsupported:
+                raise ValueError(f"Unsupported reference parameters for {model}: {sorted(unsupported)}")
+            # Xschem emits both the PDK alias and m for a repeated primitive.
+            counts = {float(params[key]) for key in aliases if key in params}
+            if len(counts) > 1:
+                raise ValueError(f"Inconsistent instance multiplicity in {line}")
+            count = counts.pop() if counts else 1.0
+            if not count.is_integer() or count <= 0:
+                raise ValueError(f"Expected a positive integral instance multiplicity in {line}")
+            total = copies * int(count)
+            if model in blocks:
+                expand(model, terminals, total)
+            else:
+                result[canonical(model.removeprefix("sky130_fd_pr__"), terminals, params)] += total
+    expand("sar_ref", blocks["sar_ref"][0], 1)
     return result
 
 

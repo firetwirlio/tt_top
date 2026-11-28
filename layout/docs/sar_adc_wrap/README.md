@@ -21,3 +21,5 @@ python3 layout/scripts/check_reference.py --schematic /tmp/sar_ref_before.sch
 ```
 
 The corrected drawing reports six capacitors and two resistors. The old drawing exits nonzero and identifies the different capacitor model and width.
+
+The comparison expands positive integral `m` counts through nested extracted instances and checks primitive `mf` or `mult` values. It counts the matching alias pair emitted by Xschem once. Unknown parameters, contradictory counts and nonintegral multiplicities need inspection. `python3 -m unittest discover -s layout/scripts -p test_check_reference.py` exercises grouping at both levels. Changing the shipped capacitor-bank instance to `m=2` must report 12 capacitors against the schematic's six.

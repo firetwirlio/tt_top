@@ -1,6 +1,6 @@
 # Contract: spi_master
 
-Status: **draft** (agent, Opus 5.5, 2026-11-17). Needs Blake's approval.
+Status: **approved** (Blake, 2026-11-25). History: agent, Opus 5.5, 2026-11-17.
 Machine-readable copy: `spi_master.yaml`.
 Sources: D-20261117-sar-vout-only (CC closes on the external ADC), docs/architecture.md "Pin map" (ui[3], uo[5], uo[6], uio[0]), docs/plan/plan-revA.md (12-bit SPI ext ADC model), docs/power-system.md (external 4-channel 12-bit SPI ADC); regmap EXT_V, EXT_I.
 

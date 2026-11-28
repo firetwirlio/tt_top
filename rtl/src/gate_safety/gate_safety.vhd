@@ -1,5 +1,5 @@
 -- Last logic between the DPWM and the gate pins Q1..Q4
--- (contract: docs/ai/contract-drafts/gate_safety.md, architecture.md "Gate safety rules").
+-- (contract: docs/contracts/gate_safety.md, architecture.md "Gate safety rules").
 -- Bit order of pwm_q and q: 0 = Q1 buck HS, 1 = Q2 buck LS, 2 = Q3 boost LS, 3 = Q4 boost HS.
 --
 --   il        = pwm_q with the interlock: a leg whose HS and LS are both requested gets

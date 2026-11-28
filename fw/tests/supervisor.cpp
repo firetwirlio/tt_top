@@ -17,7 +17,9 @@ struct Board {
     uint16_t voltage = 0x300, current = 0xc00;
     bool alternate = false, ack = true, held = false, capture_ext = true;
     bool fail_current = false, inject_interrupt = false, trip_on_current = false;
-    int failed_write = -1, dropped_write = -1;
+    int failed_write = -1, dropped_write = -1, reset_on_frame = -1;
+    unsigned reset_clocks = 0;
+    bool reset_read_only = false;
     uint16_t sar_delay = 0;
     unsigned ext_reads = 0, cur_reads = 0, q1_run = 0, longest_q1 = 0;
 
@@ -37,6 +39,7 @@ struct Board {
             dut.clk = 1; dut.eval(); ++tick;
             q1_run = (dut.uo_out & 2) ? q1_run + 1 : 0;
             if (q1_run > longest_q1) longest_q1 = q1_run;
+            if (reset_clocks && --reset_clocks == 0) dut.rst_n = 1;
             if (dut.uo_out & 64) bit = 0;
             if (!(dut.uo_out & 64) && (old & 32) && !(dut.uo_out & 32)) {
                 if (bit == 0) {
@@ -60,6 +63,11 @@ struct Board {
     uint32_t spi_bound() const { return 107; }
     void hold_off() { held_at = tick; held = true; pin(6, false); dut.eval(); }
     uint16_t frame(bool read_op, unsigned addr, uint16_t payload) {
+        if (int(addr) == reset_on_frame && (!reset_read_only || read_op)) {
+            reset_on_frame = -1;
+            dut.rst_n = 0;
+            reset_clocks = 8;
+        }
         uint32_t cmd = (uint32_t(read_op) << 23) | (addr << 16) | payload;
         uint16_t rx = 0;
         pin(1,false); delay(3);
@@ -98,6 +106,42 @@ const psu::Timing timing{250, 125, 0, true, 100};
 const psu::Limits limits{0xf00, 0xf00, 0x200, 0x300, 525};
 
 int main() {
+    {
+        for (unsigned phase = 0; phase < 5; ++phase) {
+            Board b; Driver d(b);
+            assert(d.prepare(timing,limits));
+            if (phase == 0) {
+                b.dut.rst_n = 0; b.delay(10); b.dut.rst_n = 1; b.delay(1200);
+            } else {
+                const int arm_frames[] = {REG_LOCK_ADDR, REG_OVP_LIM_ADDR, REG_CTRL_ADDR, REG_CTRL_ADDR};
+                b.reset_on_frame = arm_frames[phase-1];
+                b.reset_read_only = phase == 4;
+            }
+            assert(!d.start(25000,5000) && b.held && !b.enabled());
+            assert(b.frame(true,REG_OVP_LIM_ADDR,0) == REG_OVP_LIM_RESET);
+        }
+        std::puts("ASIC reset before arm or during LOCK, OVP read, CTRL write or readback stopped startup");
+    }
+    {
+        for (bool running : {false, true}) {
+            Board b; Driver d(b); psu::Pair p{};
+            assert(d.prepare(timing,limits) && d.start(25000,5000));
+            if (running) assert(d.service(p,5000) && d.state()==State::running);
+            b.dut.rst_n = 0; b.delay(10); b.dut.rst_n = 1; b.delay(1200);
+            assert(!d.service(p,5000) && b.held && !b.enabled());
+            assert(!d.start(25000,5000));
+        }
+        std::puts("ASIC reset during rise and normal service kept gates inhibited");
+    }
+    {
+        Board b; Driver d(b); psu::Pair p{12,13}; uint16_t code = 99;
+        assert(d.prepare(timing,limits));
+        b.delay(timing.period);
+        const auto before = b.now();
+        assert(!d.read_external(p,1) && !d.read_sar(code,1));
+        assert(b.now() == before && p.voltage == 12 && p.current == 13 && code == 99);
+        std::puts("unserviceable read budgets returned before starting SPI");
+    }
     {
         Board b; Driver d(b);
         b.write(REG_DEADTIME_ADDR, 0);

@@ -118,15 +118,22 @@ template <class Port> class Supervisor {
         const uint64_t start = port.now();
         uint64_t &baseline = source == Sensor::external ? external_baseline : sar_baseline;
         uint64_t skip_generation = baseline;
+        const uint32_t frame_bound = port.spi_bound();
+        const uint64_t sample_bound = uint64_t(frame_bound) * (source == Sensor::external ? 2 : 1);
         while (port.now() - start < budget) {
             if ((active() && !port.enabled()) || !guard(source, 0)) return false;
             const Edge a = port.edge(source);
             if (a.count != skip_generation && port.now() - a.tick <= limits.maximum_age) {
+                const uint64_t elapsed = port.now() - start;
+                if (elapsed >= budget || sample_bound > budget - elapsed) return false;
                 uint16_t voltage, current = 0;
                 if (!read(source == Sensor::external ? REG_EXT_V_ADDR : REG_SAR_V_ADDR, voltage, source))
                     return false;
-                if (port.now() - start >= budget) return false;
-                if (source == Sensor::external && !read(REG_EXT_I_ADDR, current)) return false;
+                if (source == Sensor::external) {
+                    const uint64_t used = port.now() - start;
+                    if (used >= budget || frame_bound > budget - used || !read(REG_EXT_I_ADDR, current))
+                        return false;
+                }
                 const Edge b = port.edge(source);
                 const uint64_t now = port.now();
                 if (active() && !port.enabled()) return false;
@@ -227,7 +234,10 @@ public:
         startup_tick = port.now();
         startup_budget = rise_deadline;
         mode = State::rising;
-        if (!write(REG_LOCK_ADDR, REG_UNLOCK_KEY) ||
+        // OVP is always programmed away from reset. A reset before LOCK leaves the
+        // wrong OVP; a reset after LOCK also invalidates the pending enable key.
+        uint16_t ovp;
+        if (!write(REG_LOCK_ADDR, REG_UNLOCK_KEY) || !read(REG_OVP_LIM_ADDR, ovp) || ovp != limits.ovp ||
             !set(REG_CTRL_ADDR, control | REG_CTRL_ENABLE_MASK) || !port.enabled()) return stop();
         return true;
     }

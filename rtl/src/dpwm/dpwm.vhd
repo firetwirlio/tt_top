@@ -4,7 +4,7 @@
 --   d = 0:        complementary on all period
 --   d >= period:  active on all period
 --   otherwise:    active for dt_rise <= c < d, complementary for d + dt_fall <= c < period
--- period, d1, d2, dt_* and dither_en are captured at the start of each period.
+-- period, d1, d2, dt_*, dither_en and sample_point are captured at the start of each period.
 -- pwm_q, period_end, sample_strobe and period_index are all registered from the same
 -- counter value, so they line up with each other one clk after the counter.
 library ieee;
@@ -33,6 +33,7 @@ architecture rtl of dpwm is
   signal started : std_logic;
   signal cnt     : unsigned(9 downto 0);
   signal n       : unsigned(9 downto 0);
+  signal sample_at : unsigned(9 downto 0);
   signal da, db  : unsigned(10 downto 0);
   signal rise    : unsigned(4 downto 0);
   signal fall    : unsigned(4 downto 0);
@@ -86,6 +87,7 @@ begin
       started       <= '0';
       cnt           <= (others => '0');
       n             <= (others => '0');
+      sample_at     <= (others => '0');
       da            <= (others => '0');
       db            <= (others => '0');
       rise          <= (others => '0');
@@ -107,6 +109,7 @@ begin
         cnt     <= (others => '0');
         idx     <= k;
         n       <= unsigned(period);
+        sample_at <= unsigned(sample_point);
         da      <= dithered(d1, k, dither_en);
         db      <= dithered(d2, k, dither_en);
         rise    <= unsigned(dt_rise);
@@ -121,7 +124,9 @@ begin
         pwm_q         <= b(0) & b(1) & a(0) & a(1);
         period_end    <= last;
         period_index  <= std_logic_vector(idx);
-        if cnt = unsigned(sample_point) and unsigned(sample_point) < n then
+        -- cnt only reaches 0 .. n-1 for a nonzero period. The period=0
+        -- fallback runs for one clock but has no valid sample position.
+        if cnt = sample_at and n /= 0 then
           sample_strobe <= '1';
         else
           sample_strobe <= '0';

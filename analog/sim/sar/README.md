@@ -30,3 +30,19 @@ The reference response includes switching charge from the extracted ADC with an 
 The 88 missing-terminal warnings in the independent baseline all localized to the original `SUNSAR_PCHDL` (45) and `SUNSAR_NCHDL` (43) device-cell layouts. In the baseline, 66 fall under the tap-cell hierarchy and 22 under the comparator kickback cell. All 45 PMOS and 33 NMOS have all four extracted terminals at the same supply. The remaining 10 NMOS have distinct gate and bulk connections, with source and drain joined at two internal comparator nodes. This is consistent with the five drain/source-strapped MN1–MN5 instances in each of the two kickback cells in the connectivity SPICE. `warning-devices.csv` links each new warning rectangle to its flattened transistor record. Review unexpected topology or counts and obtain the analog owner's disposition. Retain the logs with the candidate and document changes to the warnings. The port-level interconnect, corner responses, and correct reference-device dimensions do not by themselves classify these warnings as harmless.
 
 Confirm the actual board transfer function with its component values and tolerances, including at startup. For example, a divider to ground mapping 15 V to 1.45 V does not reach 0.70 V until about 7.24 V output. Characterize a level-shifted divider or a qualified external-ADC startup path if the operating range extends below this point. Record the transition conditions, sensor validity, firmware response to missing conversions and the measured pin range before enabling the power stage. Board component selection and full-range operating limits remain with the board and analog owners.
+
+## Supply corners and full-period checks
+
+The default `tt ff ss` cases apply 1.80 V at 27, −40 and 125 °C respectively. To use the process, temperature and supply combinations from the SKY130 HD fast and slow timing libraries, run the following from the repository root. `PDK_ROOT` and tool-path overrides work as above.
+
+```sh
+make sar-pex SAR_PEX_ARGS="--corners ff_n40C_1v95 ss_100C_1v60"
+make sar-pex SAR_PEX_ARGS="--corners ss_100C_1v60 --method trap"
+python3 -m unittest discover -s analog/sim/sar
+```
+
+The optional `--method trap` repeats a case with trapezoidal integration using the same tolerances, extraction and stimulus as the default Gear method. Compare completion, codes and timing per input.
+
+The two additional conditions use FF at −40 °C and 1.95 V, and SS at 100 °C and 1.60 V. The clock and enable inputs follow the same rail. Both the Python waveform reader and the independent ngspice measurements use half the applied supply as the threshold. The sense input uses the same absolute voltages at every supply so the transfer can be compared for a board front end that maintains the same pin voltage.
+
+The reader checks every recorded interval between successive falling conversion edges for one DONE pulse and holds the decoded result from the read near 310 ns until the following conversion. The final observation extends to the end of the transient. Column order, finite values and strictly increasing sample times are also checked. A pulse or a toggled bit injected at 5.001 µs in the nominal reference run was accepted by the previous reader, which searched only to 800 ns after each falling edge. The full-period reader rejects each mutation independently. Routing, pin loads, mismatch and the populated board remain separate qualification inputs.

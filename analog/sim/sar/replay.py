@@ -3,6 +3,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 from shutil import copyfile
@@ -12,7 +13,9 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 GDS = ROOT / "layout/gds/sar_adc_wrap.gds"
-CORNERS = {"tt": 27, "ff": -40, "ss": 125}
+# Existing fixed-rail replay plus the fast and slow SKY130 HD timing-library conditions.
+CORNERS = {"tt": ("tt", 27, 1.80), "ff": ("ff", -40, 1.80), "ss": ("ss", 125, 1.80),
+           "ff_n40C_1v95": ("ff", -40, 1.95), "ss_100C_1v60": ("ss", 100, 1.60)}
 VOLTAGES = (0.80, 1.60, 0.70, 1.20, 1.45, 1.55, 1.60)
 PINS = {"VPWR": "dd", "VGND": "0", "in_vout": "ip", "in_iout": "0",
         "sar_start": "en", "sar_ch": "0", "sar_clk": "cks", "sar_done": "done",
@@ -83,22 +86,24 @@ def write_warning_report(work):
     return feedback.count("feedback add")
 
 
-def write_deck(work, models, corner, pinlist, ref):
+def write_deck(work, models, corner, pinlist, ref, method):
     # Start each new input transition one microsecond after the previous conversion edge.
     steps = [f"0 {VOLTAGES[0]}"]
     for i, (v0, v1) in enumerate(zip(VOLTAGES, VOLTAGES[1:])):
         steps.append(f"{3+5*i}u {v0} {3.01+5*i:.2f}u {v1}")
     raw = " ".join(f"v(d{i})" for i in range(8))
     signals = f"v(cks) v(ip) v(done) v(xdut.{ref}) {raw}"
+    process, temp, supply = CORNERS[corner]
     deck = f"""SKY130A SAR conversion, {corner}, ideal DC input during acquisition
-.lib "{models}" {corner}
+.lib "{models}" {process}
 .include sar_pex.spice
-.option scale=1u method=gear reltol=.0005 klu rshunt=1e14 numdgt=10
-.temp {CORNERS[corner]}
-VDD dd 0 1.8
+.option scale=1u method={method} reltol=.0005 klu rshunt=1e14 numdgt=10
+.temp {temp}
+.param half_vdd={supply/2:g}
+VDD dd 0 {supply:g}
 VINPUT ip 0 PWL({' '.join(steps)})
-VCK cks 0 PULSE(1.8 0 2u .5n .5n 320n 5u)
-VEN en 0 PWL(0 0 .1u 0 .102u 1.8)
+VCK cks 0 PULSE({supply:g} 0 2u .5n .5n 320n 5u)
+VEN en 0 PWL(0 0 .1u 0 .102u {supply:g})
 XDUT {pinlist} sar_flat
 .save {signals}
 .include nominal.meas
@@ -117,26 +122,47 @@ quit
     return path
 
 
-def crossing(t0, v0, t1, v1):
-    return t0 + (0.9 - v0) * (t1 - t0) / (v1 - v0)
+def crossing(t0, v0, t1, v1, threshold):
+    return t0 + (threshold - v0) * (t1 - t0) / (v1 - v0)
 
 
 def read_conversions(path, corner):
+    process, temp, supply = CORNERS[corner]
+    threshold = supply / 2
     with path.open() as f:
-        header = next(f).split()
-        if len(header) != 13:
-            raise ValueError(f"Missing SAR voltage traces in {path}: {header}")
+        header = next(f).lower().split()
+        if (header[:4] != ["time", "v(cks)", "v(ip)", "v(done)"]
+                or len(header) != 13 or not header[4].startswith("v(xdut.")
+                or header[5:] != [f"v(d{i})" for i in range(8)]):
+            raise ValueError(f"Unexpected SAR voltage traces in {path}: {header}")
         data = [list(map(float, line.split())) for line in f]
+    if any(len(row) != 13 or not all(map(math.isfinite, row)) for row in data):
+        raise ValueError(f"{corner}: incomplete or nonfinite waveform sample")
+    edges = list(zip(data, data[1:]))
+    if any(a[0] >= b[0] for a, b in edges):
+        raise ValueError(f"{corner}: waveform times must increase")
     if not data or data[-1][0] < (6.9 + 5 * (len(VOLTAGES) - 1)) * 1e-6:
         raise ValueError(f"{corner}: transient terminated early")
+
+    def crossings(column):
+        return [(crossing(a[0], a[column], b[0], b[column], threshold), b[column] >= threshold)
+                for a, b in edges if (a[column] >= threshold) != (b[column] >= threshold)]
+
+    clocks = [time for time, rising in crossings(1) if not rising]
+    if len(clocks) != len(VOLTAGES):
+        raise ValueError(f"{corner}: expected {len(VOLTAGES)} conversion edges, found {len(clocks)}")
+    done_edges = crossings(3)
+    changes = sorted(time for bit in range(5, 13) for time, _ in crossings(bit))
     results = []
-    for i, applied in enumerate(VOLTAGES):
+    for i, (applied, clk, next_clk) in enumerate(zip(VOLTAGES, clocks, clocks[1:] + [data[-1][0]])):
         t = (2 + 5*i)*1e-6
+        if abs(clk-t) > 2e-9:
+            raise ValueError(f"{corner} sample {i}: unexpected conversion clock edge {clk}")
         points = [p for p in data if t-40e-9 <= p[0] <= t+800e-9]
-        edges = list(zip(points, points[1:]))
-        clk, = [crossing(a[0], a[1], b[0], b[1]) for a,b in edges if a[1] >= .9 > b[1]]
-        done, = [crossing(a[0], a[3], b[0], b[3]) for a,b in edges if a[3] < .9 <= b[3]]
-        end, = [crossing(a[0], a[3], b[0], b[3]) for a,b in edges if a[3] >= .9 > b[3]]
+        pulse = [(time, rising) for time, rising in done_edges if clk <= time < next_clk]
+        if len(pulse) != 2 or not pulse[0][1] or pulse[1][1]:
+            raise ValueError(f"{corner} sample {i}: expected one DONE pulse during the full period")
+        done, end = pulse[0][0], pulse[1][0]
         if not clk < done < end or end-done < 60e-9:
             raise ValueError(f"{corner} sample {i}: missing or short DONE pulse")
         before = max((r for r in points if r[0] <= clk), key=lambda r:r[0])
@@ -144,11 +170,13 @@ def read_conversions(path, corner):
         after = min(data, key=lambda r: abs(r[0] - clk - 4.9e-6))
         if abs(before[2] - applied) > 1e-5:
             raise ValueError(f"{corner} sample {i}: unexpected stimulus {before[2]}")
-        code = sum((v >= .9) << bit for bit,v in enumerate(sampled[5:])) ^ 0x7f
+        code = sum((v >= threshold) << bit for bit,v in enumerate(sampled[5:])) ^ 0x7f
         # The first change can precede DONE. Keep a blank when the bus never changes.
-        transitions = [crossing(a[0], a[j], b[0], b[j]) for a,b in edges
-                       for j in range(5,13) if (a[j] >= .9) != (b[j] >= .9)]
-        results.append(dict(corner=corner, input_V=applied, mapped_code=code,
+        transitions = [tr for tr in changes if clk <= tr < next_clk]
+        if transitions and transitions[-1] > sampled[0]:
+            raise ValueError(f"{corner} sample {i}: data changed after the conversion was read")
+        results.append(dict(corner=corner, process=process, temperature_C=temp, supply_V=supply,
+                            input_V=applied, mapped_code=code,
                             done_delay_ns=(done-clk)*1e9, done_high_ns=(end-done)*1e9,
                             last_data_minus_done_ns=(max(transitions)-done)*1e9 if transitions else None,
                             ref_before_V=before[4], ref_min_V=min(p[4] for p in points),
@@ -162,6 +190,8 @@ def read_conversions(path, corner):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corners", nargs="+", choices=CORNERS, default=["tt", "ff", "ss"])
+    parser.add_argument("--method", choices=("gear", "trap"), default="gear",
+                        help="ngspice transient integration method (default: gear)")
     args = parser.parse_args()
     pdk = Path(os.environ["PDK_ROOT"]).resolve() / "sky130A"
     tech = Path(os.environ.get("MAGIC_TECH", pdk / "libs.tech/magic/sky130A.tech")).resolve()
@@ -179,13 +209,13 @@ def main():
     (work / ".spiceinit").write_text("set ngbehavior=hsa\nset skywaterpdk\nset ng_nomodcheck\n")
     provenance = {str(p): sha(p) for p in (GDS, tech, models, pex)}
     (work / "inputs.json").write_text(json.dumps({"sha256":provenance, "coupling_threshold_fF":0.01,
-                                                  "explicit_capacitors":caps}, indent=2)+"\n")
+                                                  "explicit_capacitors":caps, "integration_method":args.method}, indent=2)+"\n")
     warnings = write_warning_report(work)
     print(f"Extracted {caps} capacitors; {warnings} feedback items require review.", flush=True)
     rows = []
     copyfile(Path(__file__).with_name("nominal.meas"), work / "nominal.meas")
     for corner in args.corners:
-        deck = write_deck(work, models, corner, pins, ref)
+        deck = write_deck(work, models, corner, pins, ref, args.method)
         run([env.get("NGSPICE", "ngspice"), "-b", deck.name], work, f"{corner}.log", env)
         rows.extend(read_conversions(work/f"{corner}.dat",corner))
     with (work / "measurements.csv").open("w", newline="") as f:

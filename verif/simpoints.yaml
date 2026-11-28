@@ -138,7 +138,7 @@ simpoints:
     req_ids: []
     tool: ghdl
     command: verif/submission/bringup.sh
-    limits: {}
+    limits: {min_checks: 2}
     runtime_est: 15s
     inputs: ["verif/submission/*", "rtl/src/**", "rtl/regmap/gen/regmap_pkg.vhd", "layout/digital/tt_um_cdbn_psu/sources.txt"]
     set: full

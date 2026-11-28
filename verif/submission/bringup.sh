@@ -10,6 +10,9 @@ while IFS= read -r source; do
     case "$source" in ''|'#'*) continue ;; esac
     "$ghdl" -a --std=08 "$root/$source"
 done < "$root/layout/digital/tt_um_cdbn_psu/sources.txt"
-"$ghdl" -a --std=08 "$root/verif/submission/tb_bringup.vhd"
-"$ghdl" -e --std=08 tb_bringup
-"$ghdl" -r --std=08 tb_bringup --assert-level=error --ieee-asserts=disable-at-0 | sed 's/^.*(report note): \(@@CHECK .*\)$/\1/'
+for bench in tb_bringup tb_adc_warm_reset; do
+    "$ghdl" -a --std=08 "$root/verif/submission/$bench.vhd"
+    "$ghdl" -e --std=08 "$bench"
+    "$ghdl" -r --std=08 "$bench" --assert-level=error --ieee-asserts=disable-at-0 |
+        sed 's/^.*(report note): \(@@CHECK .*\)$/\1/'
+done

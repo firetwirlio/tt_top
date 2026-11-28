@@ -1,5 +1,6 @@
 """Qualify boost load-step response using the register-level reference host and FPGA plant."""
 import argparse
+import math
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -45,17 +46,38 @@ def main():
     p.add_argument("--kd", type=int, default=gains.V_GAINS["boost"].kd)
     p.add_argument("--load-feedforward", type=int, default=0, metavar="COUNTS_PER_AMP",
                    help="experimental boost CV command offset per amp of measured load")
+    p.add_argument("--cap-uf", type=float, default=47.0, help="effective output capacitance in µF")
+    p.add_argument("--ind-uh", type=float, default=22.0, help="effective inductance in µH")
+    p.add_argument("--load-phase", type=int, default=0, metavar="PWM_PERIODS",
+                   help="offset the load increase within the host update interval")
     p.add_argument("--ovp-write", type=lambda v: int(v, 0),
                    help="program this reachable OVP_LIM value over SPI before enabling")
     p.add_argument("--cadence", nargs="+", type=int, choices=(10, 20), default=(10, 20),
                    help="PWM periods per host update (default: both)")
-    p.add_argument("--expect-ovp", choices=("load", "return"),
+    p.add_argument("--expect-ovp", choices=("load", "release", "return"),
                    help="check that the selected phase ends in a hardware OVP shutdown")
+    p.add_argument("--release-load", action="store_true",
+                   help="apply a 90% to 10% boost load release at 50 ms, then wait 10 ms before the line slew")
     p.add_argument("--pause-line", action="store_true",
                    help="run a separate test with gates disabled during the scripted input slew")
     args = p.parse_args()
     sim_args = ["+qualify"]
+    # At 50 MHz, the signed 18-bit plant inputs encode (20 ns / L or C) * 2^24.
+    for opt, value in (("cap_uf", args.cap_uf), ("ind_uh", args.ind_uh)):
+        if not math.isfinite(value) or value <= 0:
+            p.error(f"{opt} must be finite and positive")
+        code = round((0.02 / value) * (1 << 24))
+        if not 1 <= code < (1 << 17):
+            p.error(f"{opt} is outside the HIL plant coefficient range")
+        sim_args.append(f"+{opt}_code={code}")
+    if not 0 <= args.load_phase < min(args.cadence):
+        p.error("--load-phase must be inside each selected host cadence")
+    sim_args.append(f"+load_phase={args.load_phase}")
+    if args.release_load:
+        sim_args.append("+release_load")
     if args.expect_ovp:
+        if args.expect_ovp == "release" and not args.release_load:
+            p.error("--expect-ovp release requires --release-load")
         if args.ovp_write is None:
             p.error("--expect-ovp requires a programmed threshold")
         sim_args.append(f"+expect_ovp={args.expect_ovp}")

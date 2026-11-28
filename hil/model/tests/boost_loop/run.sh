@@ -13,3 +13,6 @@ done
 "${VERILATOR:-verilator}" --binary --timing -j 4 -Wno-fatal --top-module tb_boost_loop --Mdir "$out/obj" \
     "$out/core.v" "$out/plant.v" "$bench/tb_boost_loop.sv" > "$out/build.log" 2>&1
 "${PYTHON:-python3}" "$bench/host.py" "$out/obj/Vtb_boost_loop"
+# Qualify the nominal experimental profile with a reachable hardware OVP threshold.
+"${PYTHON:-python3}" "$bench/../../qualify_boost.py" "$out/obj/Vtb_boost_loop" \
+    --kp 12 --ki 4 --load-feedforward 175 --ovp-write 0xf70 --pause-line

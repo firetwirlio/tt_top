@@ -49,16 +49,9 @@ and Python 3/NumPy available:
 hil/model/tests/boost_loop/run.sh
 ```
 
-The Python reference controller supplies both duty words over simulated host SPI. The core's
-four gate outputs drive the FPGA plant, which feeds a simulated 12-bit external ADC back over
-its serial pins. This bench uses a 16.5 V/4 A external sensor model to keep a 15 V target in
-range. It runs at 20 and 10 kHz, enters boost from startup, applies a 10% to 90% load step and
-returns to buck. The bench observes STATUS, Q1 high time and mean output at both operating
-points. With the baseline gains at 20 and 10 kHz, the respective boost means were 15.019 and
-15.020 V, and the return-to-buck means were 11.999 and 11.999 V. The longest Q1 interval was
-233 clocks at either rate. The baseline 10% to 90% load dips were 2.448 V and 2.505 V. These
-results apply to the simulated plant and ADC. The onboard divider and host latency require
-measurements on the intended board.
+The Python reference controller supplies both duty words over host SPI. The gate pins drive the FPGA plant. The external ADC model decodes the serial channel command and captures each input at its own sample instant. The host waits for one external completion strobe, reads both registers inside a carrier period and checks both codes against that particular conversion. The converter has ideal 16.5 V and 4 A full scales. The normal regression runs baseline startup, boost, a rising load step and return to buck, then checks the proposed transient targets with a reachable overvoltage threshold and a scheduled stop during the input change.
+
+The qualification supports component values, load phase and load release. The November 28 measurements include both input transitions that trigger a fault and the interrupted comparison. [Power-stage audit and replay commands](../../docs/reviews/2026-11-28/power-stage.md)
 
 ## First numbers (2026-10-28), answers to plan-revA "HIL must answer"
 

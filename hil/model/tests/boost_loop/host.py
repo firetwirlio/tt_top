@@ -23,6 +23,7 @@ def run(binary, cadence, *, sim_args=(), report_line=None, v_gains=None, boost_t
                         ss_rate=8 * cadence)
     control = CvCcController(config, iset=3072)
     mapper = ModeMapper()
+    line_start = 12000 if "+release_load" in sim_args else 10000
     modes = []
     completed = False
     with subprocess.Popen([binary, f"+k={cadence}", *sim_args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -30,11 +31,11 @@ def run(binary, cadence, *, sim_args=(), report_line=None, v_gains=None, boost_t
         for line in proc.stdout:
             if line.startswith("ADC "):
                 _, k, v, i = line.split()
-                if "+pause_line" in sim_args and 10000 <= int(k) * cadence < 12000:
+                if "+pause_line" in sim_args and line_start <= int(k) * cadence < line_start + 2000:
                     proc.stdin.write("0 0\n")
                     proc.stdin.flush()
                     continue
-                target = 15.0 if int(k) * cadence < 10000 else 12.0
+                target = 15.0 if int(k) * cadence < line_start else 12.0
                 control.vset = min(model.voltage_setpoint_ceiling(), int(4096 * target / 16.5))
                 if boost_trim is not None and mapper.mode == BOOST:
                     u = control.step(int(v), int(i), mapper.mode, cv_trim=boost_trim(int(i)))
@@ -63,12 +64,15 @@ def run(binary, cadence, *, sim_args=(), report_line=None, v_gains=None, boost_t
                 _, rate, high, minimum, low, q1_clocks, frames, status = line.split()
                 print(f"K={rate} high={high} V low={low} V min_after_step={minimum} V "
                       f"Q1_max={q1_clocks} clocks frames={frames} STATUS={status}; modes={modes}")
-                assert int(status) == 0 and int(frames) >= 15999 and int(q1_clocks) <= 238
-                assert abs(float(high) - 15.0) < 0.117 and abs(float(low) - 12.0) < 0.117
-                assert BOOST in modes and modes[0] == BUCK and modes[-1] == BUCK
-                assert (BB, BOOST) in zip(modes, modes[1:])
-                if "+pause_line" not in sim_args:
-                    assert (BOOST, BB) in zip(modes, modes[1:])
+                if int(status) != 0 or int(frames) < 15999 or int(q1_clocks) > 238:
+                    raise RuntimeError(f"unexpected drive, watchdog or ADC result: {line.strip()}")
+                if abs(float(high) - 15.0) >= 0.117 or abs(float(low) - 12.0) >= 0.117:
+                    raise RuntimeError(f"steady-state voltage outside tolerance: {line.strip()}")
+                transitions = list(zip(modes, modes[1:]))
+                if modes[0] != BUCK or modes[-1] != BUCK or (BB, BOOST) not in transitions:
+                    raise RuntimeError(f"missing boost startup or buck return: {modes}")
+                if "+pause_line" not in sim_args and (BOOST, BB) not in transitions:
+                    raise RuntimeError(f"missing continuous transition out of boost: {modes}")
                 completed = True
             else:
                 print(line, end="")

@@ -147,6 +147,33 @@ class EndToEndTests(unittest.TestCase):
             root = make_root(tmp, [GOOD], ["REQ-demo-01", "REQ-demo-02"])
             self.assertEqual(self.run_main(root, "--set", "quick"), 1)
 
+    def test_filtered_run_preserves_full_set_evidence(self):
+        slow = dict(GOOD, id="rtl.demo.slow", set="full", command="exit 1")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp, [GOOD, slow], ["REQ-demo-01"])
+            self.assertEqual(self.run_main(root, "--set", "full"), 1)
+            evidence = root / "build" / "verif" / "full"
+            before = {p.name: p.read_text() for p in evidence.iterdir() if p.is_file()}
+            self.assertEqual(self.run_main(root, "--set", "full", "--only", GOOD["id"]), 0)
+            self.assertEqual({p.name: p.read_text() for p in evidence.iterdir() if p.is_file()}, before)
+            selected = json.loads((evidence / "selected" / "results.json").read_text())
+            self.assertEqual(selected["requested_ids"], [GOOD["id"]])
+            self.assertEqual(selected["summary"], {"total": 1, "passed": 1, "failed": 0})
+
+    def test_only_rejects_points_outside_set_even_alongside_valid_points(self):
+        slow = dict(GOOD, id="rtl.demo.slow", set="full")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp, [GOOD, slow], ["REQ-demo-01"])
+            for ids in ([slow["id"]], [GOOD["id"], slow["id"]]):
+                with self.subTest(ids=ids):
+                    self.assertEqual(self.run_main(root, "--set", "quick", "--only", *ids), 1)
+                    self.assertFalse((root / "build" / "verif").exists())
+
+    def test_empty_set_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_root(tmp, [], [])
+            self.assertEqual(self.run_main(root, "--set", "full"), 1)
+
     def test_quick_skips_full_only_points(self):
         slow = dict(GOOD, id="rtl.demo.slow", set="full", command="exit 1")
         with tempfile.TemporaryDirectory() as tmp:

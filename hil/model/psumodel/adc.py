@@ -23,6 +23,27 @@ class AdcModel:
         code = min(max(int(raw), 0), levels - 1)   # truncating quantizer, like a SAR
         return code << (CODE_BITS - p.bits)
 
+    def voltage_setpoint_ceiling(self, ovp_write=None):
+        """Highest reachable target code below saturation, with a usable OVP trip.
+
+        OVP compares strictly above (write[11:4] << 4) | 15. A full-scale
+        reading must exceed that threshold. The regulator may target at most
+        the last native code at or below it. This models setpoint preparation;
+        real hardware still requires firmware to program the matching limit.
+        """
+        stride = 1 << (CODE_BITS - self.p.bits)
+        top_code = (1 << CODE_BITS) - stride
+        if ovp_write is None:
+            # Largest effective register threshold strictly below top_code.
+            effective = (top_code // 16) * 16 - 1
+        else:
+            if not 0 <= ovp_write < (1 << CODE_BITS):
+                raise ValueError("OVP register write must fit in 12 bits")
+            effective = ovp_write | 15
+            if effective >= top_code:
+                raise ValueError("OVP must be reachable before sensor saturation")
+        return (effective // stride) * stride
+
     def v_code(self, v):
         return self.convert(v, self.p.v_fs)
 

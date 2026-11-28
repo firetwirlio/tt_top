@@ -31,6 +31,28 @@ simpoints:
     set: quick
     owner: blake
 
+  - id: env.lint.selftest
+    block: repo
+    req_ids: []
+    tool: python
+    command: python3 scripts/tests/test_lint.py
+    limits: {exit_only: true}
+    runtime_est: 5s
+    inputs: ["scripts/lint.sh", "scripts/tests/test_lint.py"]
+    set: quick
+    owner: blake
+
+  - id: analog.sar.waveform_reader
+    block: sar
+    req_ids: []
+    tool: python
+    command: python3 analog/sim/sar/test_replay.py
+    limits: {exit_only: true}
+    runtime_est: 5s
+    inputs: ["analog/sim/sar/replay.py", "analog/sim/sar/test_replay.py"]
+    set: quick
+    owner: both
+
   - id: env.regmap
     block: regmap
     req_ids: []
@@ -79,10 +101,21 @@ simpoints:
     block: model
     req_ids: []
     tool: python
-    command: python3 hil/model/tests/test_model.py
+    command: python3 hil/model/tests/test_model.py && python3 hil/model/tests/test_cv_trim.py
     limits: {min_checks: 11}
     runtime_est: 5s
     inputs: ["hil/model/psumodel/*", "hil/model/tests/*"]
+    set: quick
+    owner: blake
+
+  - id: layout.harden.checker
+    block: tt_top
+    req_ids: []
+    tool: python
+    command: python3 verif/test_harden.py
+    limits: {}
+    runtime_est: 15s
+    inputs: ["scripts/*harden*", "layout/digital/tt_um_cdbn_psu/*", "verif/test_harden.py", "verif/simpoints.yaml"]
     set: quick
     owner: blake
 
@@ -93,18 +126,54 @@ simpoints:
     command: make -s harden DESIGN=tt_um_cdbn_psu
     limits: {min_checks: 14}
     runtime_est: 15m
-    inputs: ["rtl/src/**", "layout/digital/tt_um_cdbn_psu/*", "layout/tt_template/*", "scripts/harden.sh", "scripts/vhdl2v.sh"]
+    inputs: ["rtl/src/**", "rtl/regmap/regmap.yaml", "rtl/regmap/gen/regmap_pkg.vhd",
+             "layout/digital/tt_um_cdbn_psu/*", "layout/tt_template/*", "layout/gds/*",
+             "layout/lef/*", "layout/spice/*", "Makefile", "env/versions.txt",
+             "scripts/harden.sh", "scripts/vhdl2v.sh", "scripts/check_harden.py", "scripts/harden_inputs.py"]
     set: full
     owner: blake
+
+  - id: layout.export.fixture
+    block: tt_top
+    req_ids: []
+    tool: python
+    command: python3 scripts/tests/test_export.py
+    limits: {exit_only: true}
+    runtime_est: 15s
+    inputs: ["scripts/export.sh", "scripts/export_submission.py", "scripts/precheck_receipt.py", "scripts/precheck.sh", "scripts/tests/test_export.py", "scripts/harden_inputs.py", "scripts/check_harden.py", "verif/test_harden.py", "layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "layout/tt_template/project.v.in"]
+    set: quick
+    owner: blake
+
+  - id: release.gate.commands
+    block: tt_top
+    req_ids: []
+    tool: yosys
+    command: make -s prove-gate-commands
+    limits: {}
+    runtime_est: 10s
+    inputs: ["verif/gate_safety/*", "rtl/src/**", "rtl/regmap/gen/regmap_pkg.vhd", "layout/digital/tt_um_cdbn_psu/sources.txt", "scripts/vhdl2v.sh", "Makefile"]
+    set: full
+    owner: blake
+
+  - id: release.bringup.pins
+    block: tt_top
+    req_ids: []
+    tool: ghdl
+    command: verif/submission/bringup.sh
+    limits: {min_checks: 2}
+    runtime_est: 15s
+    inputs: ["verif/submission/*", "rtl/src/**", "rtl/regmap/gen/regmap_pkg.vhd", "layout/digital/tt_um_cdbn_psu/sources.txt"]
+    set: full
+    owner: both
 
   - id: layout.precheck.top
     block: tt_top
     req_ids: []
     tool: tt-precheck
-    command: make -s export && make -s precheck
+    command: make -s export EXPORT_TO_TT=0 && make -s precheck
     limits: {min_checks: 1}
     runtime_est: 3m
-    inputs: ["layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "scripts/export.sh", "scripts/precheck.sh"]
+    inputs: ["layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "scripts/export.sh", "scripts/export_submission.py", "layout/tt_template/project.v.in", "tt", "scripts/precheck.sh", "scripts/precheck_receipt.py", "env/versions.txt"]
     set: full
     owner: blake
 
@@ -155,6 +224,50 @@ simpoints:
     inputs: ["rtl/src/spi_slave/*", "rtl/tb/spi_slave/*", "rtl/regmap/gen/regmap_pkg.vhd"]
     set: full
     owner: blake
+
+  - id: fw.supervisor.spi
+    block: fw
+    req_ids: []
+    tool: ghdl-verilator
+    command: make -s test-host-supervisor
+    limits: {exit_only: true}
+    runtime_est: 4m
+    inputs: ["fw/**", "rtl/src/**", "rtl/regmap/gen/*", "Makefile"]
+    set: full
+    owner: blake
+
+  - id: hil.reference.boost_loop
+    block: model
+    req_ids: []
+    tool: ghdl-verilator
+    command: make -s test-boost-loop
+    limits: {exit_only: true}
+    runtime_est: 6m
+    inputs: ["hil/model/psumodel/*", "hil/model/tests/boost_loop/*", "hil/model/qualify_boost.py", "hil/plant_rtl/buckboost_plant.vhd", "rtl/src/**", "rtl/regmap/gen/*", "Makefile"]
+    set: full
+    owner: blake
+
+  - id: rtl.sar_if.settling
+    block: sar_if
+    req_ids: []
+    tool: ghdl
+    command: make -s sar-settling
+    limits: {min_checks: 1}
+    runtime_est: 1m
+    inputs: ["verif/sar_if/*", "rtl/src/sar_if/*", "rtl/src/sync2/*", "rtl/regmap/gen/*", "Makefile"]
+    set: full
+    owner: both
+
+  - id: rtl.sar_if.ownership
+    block: sar_if
+    req_ids: []
+    tool: yosys
+    command: make -s sar-ownership
+    limits: {}
+    runtime_est: 10s
+    inputs: ["verif/sar_if/ownership.*", "rtl/src/sar_if/*", "rtl/src/sync2/*", "rtl/regmap/gen/regmap_pkg.vhd", "Makefile"]
+    set: full
+    owner: both
 
   - id: rtl.gate_safety.contract
     block: gate_safety

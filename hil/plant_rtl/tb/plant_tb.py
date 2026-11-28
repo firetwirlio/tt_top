@@ -10,15 +10,7 @@ number gen used. Requirements: docs/contracts/hil_plant.md, REQ-hil_plant-01..13
 Reference: psumodel BuckBoostPlant (exact matrix exponential per interval) with the
 parameter values the codes decode to, fed the same gate stream delayed by the contract
 latency: the DUT sample after rising edge m is compared with the reference state after
-every stimulus clock up to m - 4. Two refinements of how it is driven (not of the model):
-  - While a leg is in dead time it is stepped one clock at a time, so the body diode
-    direction follows iL every clock instead of only at the start of the dead interval.
-  - A body diode cannot carry reverse current: if iL would cross zero inside a dead clock
-    it stops at 0, and at iL = 0 a dead leg only conducts if the diode that would conduct
-    is forward driven, else iL stays 0. Without this the model's "iL > 0 false" branch
-    ramps iL away from 0 during the very first dead time from reset (about 94 mA in
-    REQ-01), which is the reference being wrong, not the DUT (contract: the body diode
-    conducts in dead time; REQ-07 reads "the diode stops the current at zero").
+every stimulus clock up to m - 4. The shared reference resolves diode blocking each clock.
 """
 import bisect
 import math
@@ -248,36 +240,11 @@ class Reference:
         self.vin, self.g, self.i_load = d["vin"], d["g_load"], d["i_load"]
         self.r_load = math.inf if self.g == 0 else 1.0 / self.g
 
-    def _step(self, buck, boost, n):
-        self.plant.step(buck, boost, self.vin, self.r_load, self.i_load, n, TCLK)
-
     def advance(self, q, n):
         buck, boost = legs(q)
         if buck is None or boost is None:
             raise ValueError(f"reference: shoot-through gates {q:04b} in a tracked stream")
-        if buck != DEAD and boost != DEAD:
-            self._step(buck, boost, n)
-            return
-        for _ in range(n):
-            self._dead_clock(buck, boost)
-
-    def _dead_clock(self, buck, boost):
-        p = self.plant
-        il0, vc0 = p.il, p.vc
-        if il0 != 0.0:
-            self._step(buck, boost, 1)
-            if p.il * il0 < 0:      # diode would reverse inside the clock: current stops at 0
-                p.il = 0.0
-            return
-        for sign in (1.0, -1.0):    # at iL = 0: does the diode of either direction conduct?
-            p.il, p.vc = sign * 1e-30, vc0
-            self._step(buck, boost, 1)
-            if p.il * sign > 0:
-                return
-        # Both blocked: iL stays 0, the cap discharges into the load alone.
-        a = math.exp(-self.g * TCLK / p.p.C)
-        p.il = 0.0
-        p.vc = vc0 * a - (self.i_load * TCLK / p.p.C if self.g == 0 else self.i_load * (1 - a) / self.g)
+        self.plant.step(buck, boost, self.vin, self.r_load, self.i_load, n, TCLK)
 
 
 def ref_track(rows, c0, cycles):

@@ -122,7 +122,8 @@ module tb_sar_if;
     // REQ-08: sar_clk / sar_start move only at a rising clk edge, or with rst_n asserted.
     int edge_viol = 0;
     always @(sar_clk or sar_start) begin
-        longint ps = longint'($realtime * 1000.0);
+        longint ps;
+        ps = longint'($realtime * 1000.0);
         if ($time > 0 && rst_n === 1'b1 && (ps % 20000) != 10000) begin
             edge_viol++;
             if (detail()) $display("tb: REQ-08 sar_clk=%b sar_start=%b changed off a clk edge at %0t", sar_clk, sar_start, $time);

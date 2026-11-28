@@ -14,7 +14,8 @@
 //       bit 2 = Q3 (boost active), 3 = Q4 (boost complementary).
 `timescale 1ns / 1ps
 
-module tb_dpwm;
+// Loop-local stimulus and scoreboard initializers must run on each iteration.
+module automatic tb_dpwm;
     localparam real TCLK = 20.0;          // 50 MHz
     localparam int  MAXP = 1100;          // longest period we ever wait for (period <= 1023)
 

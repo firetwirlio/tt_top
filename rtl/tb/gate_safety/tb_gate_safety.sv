@@ -82,13 +82,11 @@ module tb_gate_safety;
     // Evaluated 10 ps after every change of any DUT input or output, for the whole run.
     int mon_n = 0, mon_overlap = 0, mon_off = 0, mon_follow = 0, mon_faultn = 0, mon_rstflags = 0;
     int mon_rstfaultn = 0;
-    event chk_e;
     always @(q or pwm_q or rst_n or ena or hw_kill_n_raw or ocp_n_raw or enable or fault_in
-             or fault_kill or fault_ocp or fault_wdog or fault_n)
-        fork
-            #0.01 -> chk_e;
-        join_none
-    always @(chk_e) comb_check();
+             or fault_kill or fault_ocp or fault_wdog or fault_n) begin
+        #0.01;
+        comb_check();
+    end
 
     function automatic void comb_check();
         logic flags, allow;
@@ -800,7 +798,8 @@ module tb_gate_safety;
         begin
             automatic int seg_m [12] = '{0, 1, 2, 3, 5, 8, 13, 20, 4095, 2, 7, 4095};
             automatic int base_m = mon_sum();
-            automatic bit kill_busy = 0, ocp_busy = 0, rst_busy = 0;
+            // Pulse workers can outlive the iteration that spawned them.
+            static bit kill_busy = 0, ocp_busy = 0, rst_busy = 0;
             automatic int hold = 0;
             do_reset(1);
             clear_all();
@@ -840,11 +839,11 @@ module tb_gate_safety;
                     if (!kill_busy && $urandom_range(69, 0) == 0) begin
                         automatic int ph = $urandom_range(17, 0);
                         automatic int n = $urandom_range(7, 0);
+                        if (ph >= 9) ph++;
                         kill_busy = 1;
                         fork
                             begin
                                 automatic int g = $urandom_range(8, 1);
-                                if (ph >= 9) ph++;           // never the falling edge (+9 from here)
                                 #(ph);
                                 hw_kill_n_raw = 0;
                                 if (ph + 1 + g == 10) g++;     // never ends on the falling edge
@@ -858,11 +857,11 @@ module tb_gate_safety;
                     if (!ocp_busy && $urandom_range(69, 0) == 0) begin
                         automatic int ph = $urandom_range(17, 0);
                         automatic int n = $urandom_range(7, 0);
+                        if (ph >= 9) ph++;
                         ocp_busy = 1;
                         fork
                             begin
                                 automatic int g = $urandom_range(8, 1);
-                                if (ph >= 9) ph++;
                                 #(ph);
                                 ocp_n_raw = 0;
                                 if (ph + 1 + g == 10) g++;
@@ -876,10 +875,10 @@ module tb_gate_safety;
                     if (!rst_busy && $urandom_range(1499, 0) == 0) begin
                         automatic int ph = $urandom_range(17, 0);
                         automatic int n = $urandom_range(3, 1);
+                        if (ph >= 9) ph++;
                         rst_busy = 1;
                         fork
                             begin
-                                if (ph >= 9) ph++;
                                 #(ph);
                                 rst_n = 0;
                                 #((n + 1) * TCLK - ph);      // release 1 ns after an edge

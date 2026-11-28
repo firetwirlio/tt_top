@@ -1,39 +1,38 @@
-# Proposed tt/info.yaml values (draft TT deliverable; plan-revA "Still open": draft by 11-20).
-# scripts/export.sh applies these on top of tt/info.yaml for the dry-run export in build/export/.
-# A human copies them into tt/info.yaml (agents never edit tt/). See issue #17.
+# Candidate metadata for build/export. Public info.yaml is curated in the submission repo.
+# Publishing verifies these fields against the public copy before copying physical views.
 project:
-  title: "USB-C PD bench PSU controller"
-  author: "Blake, Calvin"
-  description: "4-switch buck-boost CV/CC controller with on-chip SAR ADC feedback"
-  language: "VHDL"
+  description: "Firmware-controlled four-switch buck-boost power supply controller with on-chip voltage sensing"
+  language: VHDL
   clock_hz: 50000000
   tiles: "2x2"
   analog_pins: 2
-  top_module: "tt_um_cdbn_psu"   # placeholder name; must match layout/digital/<top>/
+  uses_vapwr: false
+  top_module: tt_um_cdbn_psu
+  source_files: [project.v]
 pinout:
-  ui[0]: "spi_sclk"
-  ui[1]: "spi_cs_n"
-  ui[2]: "spi_mosi"
-  ui[3]: "ext_adc_miso"
-  ui[4]: "ocp_n"
-  ui[5]: "ext_cmp"
-  ui[6]: "hw_kill_n"
-  ui[7]: "test_mode"
-  uo[0]: "spi_miso"
-  uo[1]: "Q1 buck high-side gate"
-  uo[2]: "Q2 buck low-side gate"
-  uo[3]: "Q3 boost low-side gate"
-  uo[4]: "Q4 boost high-side gate"
-  uo[5]: "ext_adc_sclk"
-  uo[6]: "ext_adc_cs_n"
-  uo[7]: "fault_n"
-  uio[0]: "ext_adc_mosi"
-  uio[1]: "debug[0]"
-  uio[2]: "debug[1]"
-  uio[3]: "debug[2]"
-  uio[4]: "debug[3]"
-  uio[5]: "debug[4]"
-  uio[6]: "debug[5]"
-  uio[7]: "debug[6]"
-  ua[0]: "Vout sense (SAR ch0)"
-  ua[1]: "Iout sense (SAR ch1)"
+  ui[0]: "Host SPI clock"
+  ui[1]: "Host SPI chip select, active low"
+  ui[2]: "Host SPI MOSI"
+  ui[3]: "External ADC MISO"
+  ui[4]: "Hardware overcurrent input, active low"
+  ui[5]: "External comparator input, readable in RAW_IN"
+  ui[6]: "Hardware kill input, active low"
+  ui[7]: "Test input, readable in RAW_IN"
+  uo[0]: "Host SPI MISO"
+  uo[1]: "Q1 buck high-side gate command"
+  uo[2]: "Q2 buck low-side gate command"
+  uo[3]: "Q3 boost low-side gate command"
+  uo[4]: "Q4 boost high-side gate command"
+  uo[5]: "External ADC SPI clock"
+  uo[6]: "External ADC chip select, active low"
+  uo[7]: "Fault indicator, active low"
+  uio[0]: "External ADC MOSI (output)"
+  uio[1]: "SAR clock (output)"
+  uio[2]: "Raw SAR DONE (output)"
+  uio[3]: "SAR result valid pulse (output)"
+  uio[4]: "ADC sample strobe (output)"
+  uio[5]: "PWM period end (output)"
+  uio[6]: "External ADC frame complete (output)"
+  uio[7]: "CTRL.enable readback (output)"
+  ua[0]: "Voltage sense, sampled by the on-chip SAR"
+  ua[1]: "Secondary analog input, wired but unselected"

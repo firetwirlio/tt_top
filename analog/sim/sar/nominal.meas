@@ -1,0 +1,5 @@
+* Repeat the first half-supply DONE measurements independently in ngspice.
+* The handoff uses a held ENABLE and 320 ns CKS low. The Python replay checks
+* the DONE edge and duration for every conversion and both published TT codes.
+.meas tran first_done_delay TRIG v(cks) VAL={half_vdd} FALL=1 TARG v(done) VAL={half_vdd} RISE=1
+.meas tran first_done_high TRIG v(done) VAL={half_vdd} RISE=1 TARG v(done) VAL={half_vdd} FALL=1

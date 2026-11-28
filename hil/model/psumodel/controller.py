@@ -73,7 +73,7 @@ class CvCcController:
     def ss_done(self):
         return self.vref == self.vset
 
-    def step(self, v_code, i_code, mode):
+    def step(self, v_code, i_code, mode, *, cv_trim=0):
         step = self.cfg.ss_rate
         if self.vref < self.vset:
             self.vref = min(self.vset, self.vref + step)
@@ -81,7 +81,9 @@ class CvCcController:
             self.vref = max(self.vset, self.vref - step)
         gv, gi = self.cfg.v_gains[mode], self.cfg.i_gains[mode]
         ev, ei = self.vref - v_code, self.iset - i_code
-        uv, ui = self.v.output(ev, gv), self.i.output(ei, gi)
+        # An optional host load estimate adjusts only CV demand. The CC selector,
+        # output clamp, anti-windup and integrator tracking still see the combined demand.
+        uv, ui = self.v.output(ev, gv) + cv_trim, self.i.output(ei, gi)
         cc = ui < uv
         u_raw = ui if cc else uv
         u = max(0, min(self.f.u_max, u_raw))

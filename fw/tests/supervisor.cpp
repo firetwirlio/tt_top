@@ -12,8 +12,9 @@ struct Board {
     Vcore_top dut;
     uint64_t tick = 0, held_at = 0, lock_at = 0;
     psu::Edge ext{}, sar{};
-    unsigned bit = 0;
-    uint32_t adc_word = 0;
+    unsigned bit = 0, din_bit = 0, adc_channel = 0, adc_request = 0;
+    unsigned current_in_voltage_slot = 0;
+    uint16_t adc_code = 0;
     uint16_t voltage = 0x300, current = 0xc00;
     bool alternate = false, ack = true, held = false, capture_ext = true;
     bool fail_current = false, inject_interrupt = false, trip_on_current = false;
@@ -40,13 +41,30 @@ struct Board {
             q1_run = (dut.uo_out & 2) ? q1_run + 1 : 0;
             if (q1_run > longest_q1) longest_q1 = q1_run;
             if (reset_clocks && --reset_clocks == 0) dut.rst_n = 1;
-            if (dut.uo_out & 64) bit = 0;
-            if (!(dut.uo_out & 64) && (old & 32) && !(dut.uo_out & 32)) {
-                if (bit == 0) {
-                    adc_word = (uint32_t(voltage) << 16) | current;
-                    if (alternate) { uint16_t tmp=voltage; voltage=current; current=tmp; }
+            // The independently powered ADC retains its channel through controller reset.
+            // SCLK rising edges load the next-word address. Falling edge four of each
+            // word ends acquisition; the first four DOUT bits are zero.
+            if (dut.uo_out & 64) {
+                bit = 0;
+                din_bit = 0;
+            } else if (!(old & 32) && (dut.uo_out & 32)) {
+                if (din_bit >= 2 && din_bit <= 4)
+                    adc_request = ((adc_request << 1) | (dut.uio_out & 1)) & 7;
+                if (din_bit == 15) adc_channel = adc_request;
+                din_bit = (din_bit + 1) % 16;
+            } else if ((old & 32) && !(dut.uo_out & 32)) {
+                const unsigned slot = bit % 16;
+                if (bit == 0 && alternate) {
+                    const auto previous_voltage = voltage;
+                    voltage = current;
+                    current = previous_voltage;
                 }
-                pin(3, (adc_word >> (31 - bit)) & 1);
+                if (slot == 3) {
+                    assert(adc_channel <= 1);
+                    if (bit == 3 && adc_channel == 1) ++current_in_voltage_slot;
+                    adc_code = adc_channel == 0 ? voltage : current;
+                }
+                pin(3, slot >= 4 && ((adc_code >> (15 - slot)) & 1));
                 bit = (bit + 1) % 32;
             }
             if (was_high && !dut.sar_clk && ack) sar_delay = 3;
@@ -106,6 +124,35 @@ const psu::Timing timing{250, 125, 0, true, 100};
 const psu::Limits limits{0xf00, 0xf00, 0x200, 0x300, 525};
 
 int main() {
+    for (bool silence_old_sampling : {false, true}) {
+        Board b; Driver d(b);
+        b.voltage = 0x456; b.current = 0xabc;
+        if (silence_old_sampling) {
+            // Model an idle bus whose last client left an out-of-range sample point.
+            b.write(REG_PWM_PERIOD_ADDR, 0x3ff);
+            b.write(REG_ADC_CFG_ADDR, 0x3ff);
+            b.delay(3 * 0x3ff);
+            const auto n = b.ext.count;
+            b.delay(2 * 0x3ff);
+            assert(b.ext.count == n);
+            // Independent converter last completed a CH1 request on another bus owner.
+            b.adc_channel = 1;
+        } else {
+            // Abort after the address sent in word one has taken effect, before word two.
+            for (unsigned t = 0; t < 500 && !(b.bit == 16 && b.din_bit == 0 && b.adc_channel == 1); ++t)
+                b.delay(1);
+            assert(b.bit == 16 && b.din_bit == 0 && b.adc_channel == 1);
+            b.dut.rst_n = 0; b.delay(8); b.dut.rst_n = 1;
+        }
+        const auto wrong = b.current_in_voltage_slot;
+        auto l = limits; l.ovp = 0x600;  // Using the first I/I frame would reject startup.
+        assert(d.prepare(timing,l) && b.current_in_voltage_slot > wrong);
+        assert(d.start(25000,5000));
+        psu::Pair p{};
+        assert(d.service(p,5000) && p.voltage == 0x456 && p.current == 0xabc);
+    }
+    std::puts("host discarded initial I/I frame after word-one reset and previously silenced sampling");
+
     {
         for (unsigned phase = 0; phase < 5; ++phase) {
             Board b; Driver d(b);

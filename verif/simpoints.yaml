@@ -111,6 +111,17 @@ simpoints:
     set: full
     owner: blake
 
+  - id: layout.export.fixture
+    block: tt_top
+    req_ids: []
+    tool: python
+    command: python3 scripts/tests/test_export.py
+    limits: {exit_only: true}
+    runtime_est: 5s
+    inputs: ["scripts/export.sh", "scripts/export_submission.py", "scripts/tests/test_export.py", "layout/tt_info_overrides.yaml", "layout/tt_template/project.v.in"]
+    set: quick
+    owner: blake
+
   - id: layout.precheck.top
     block: tt_top
     req_ids: []
@@ -118,7 +129,7 @@ simpoints:
     command: make -s export && make -s precheck
     limits: {min_checks: 1}
     runtime_est: 3m
-    inputs: ["layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "scripts/export.sh", "scripts/precheck.sh"]
+    inputs: ["layout/digital/tt_um_cdbn_psu/*", "layout/tt_info_overrides.yaml", "scripts/export.sh", "scripts/export_submission.py", "layout/tt_template/project.v.in", "tt", "scripts/precheck.sh"]
     set: full
     owner: blake
 

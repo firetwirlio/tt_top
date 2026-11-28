@@ -22,7 +22,8 @@ toward that REQ. A sim point passes when the command exits 0 and:
   - it reported at least limits.min_checks checks, and
   - it reported no fewer checks than its last recorded pass (verif/state/last_pass.json).
 
-Writes results.json and summary.md to build/verif/<set>/ (logs in logs/). With --record,
+Writes results.json and summary.md to build/verif/<set>/ (logs in logs/).
+Filtered --only runs write their reports and logs in <set>/selected/. With --record,
 passing sim points update last_pass.json (check counts only, so the file only changes
 when a count changes). Exit status 1 if anything failed.
 """
@@ -219,10 +220,11 @@ def match_inputs(sp, root):
     return sorted({f for f in files for g in sp["inputs"] if fnmatch.fnmatch(f, g)})
 
 
-def write_reports(outdir, set_name, results, coverage, sha):
+def write_reports(outdir, set_name, results, coverage, sha, requested_ids):
     passed = sum(r["status"] == "PASS" for r in results)
     report = {
         "set": set_name,
+        "requested_ids": requested_ids,
         "commit": sha,
         "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
         "coverage_errors": coverage,
@@ -231,7 +233,7 @@ def write_reports(outdir, set_name, results, coverage, sha):
     }
     (outdir / "results.json").write_text(json.dumps(report, indent=2) + "\n")
     lines = [
-        f"# Sim points: {set_name}",
+        f"# Sim points: {set_name}" + (" (selected points)" if requested_ids else ""),
         "",
         f"Commit {sha or 'unknown'} | {passed}/{len(results)} passed | generated {report['generated']}",
         "",
@@ -273,7 +275,16 @@ def main(argv=None):
         if unknown:
             print(f"runner: unknown sim point(s): {', '.join(sorted(unknown))}", file=sys.stderr)
             return 1
+        outside = set(args.only) - {sp["id"] for sp in selected}
+        if outside:
+            print(f"runner: requested sim point(s) outside {args.set}: {', '.join(sorted(outside))}",
+                  file=sys.stderr)
+            return 1
         selected = [sp for sp in selected if sp["id"] in args.only]
+        outdir = outdir / "selected"
+    if not selected:
+        print(f"runner: no sim points in {args.set}", file=sys.stderr)
+        return 1
     if args.list:
         for sp in selected:
             print(f"{sp['id']:32} {sp['set']:6} {sp['owner']:7} {sp['command']}")
@@ -301,7 +312,7 @@ def main(argv=None):
 
     for e in coverage:
         print(f"runner: coverage: {e}")
-    write_reports(outdir, args.set, results, coverage, git_sha(root))
+    write_reports(outdir, args.set, results, coverage, git_sha(root), args.only)
     if args.record:
         new = json.dumps(dict(sorted(last.items())), indent=2) + "\n"
         if not state.exists() or state.read_text() != new:

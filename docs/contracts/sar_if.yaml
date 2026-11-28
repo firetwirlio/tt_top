@@ -1,0 +1,50 @@
+block: sar_if
+status: approved
+approved_by: Blake
+approved_date: 2026-11-25
+sources:
+  - docs/decisions/D-20261118-sar-handshake.md
+  - docs/decisions/D-20261118-area-cuts.md
+  - docs/architecture.md#sar-interface
+interface:
+  clock: clk
+  reset: {name: rst_n, active: low, style: async-assert sync-release}
+  latency_cycles: 4
+  generics:
+    - {name: CODE_XOR, default: 0x7F, width: 8, desc: "sar_code = synced raw XOR CODE_XOR; pending Calvin's confirmation"}
+    - {name: SAR_TIMEOUT, default: 64, desc: "clk from sar_clk falling before giving up; >= 54"}
+  timing:
+    t_low_clk: "16 + 2*sar_div"
+    t_low_range_clk: [16, 46]
+    sar_clk_idle: 1
+  ports:
+    - {name: clk, dir: in, width: 1}
+    - {name: rst_n, dir: in, width: 1}
+    - {name: sample_strobe, dir: in, width: 1}
+    - {name: ch_en0, dir: in, width: 1}
+    - {name: sar_div, dir: in, width: 4}
+    - {name: sar_start, dir: out, width: 1, desc: "registered level = ch_en0, 0 in reset"}
+    - {name: sar_clk, dir: out, width: 1, desc: "registered, idle high, one T_LOW low pulse per accepted strobe"}
+    - {name: sar_ch, dir: out, width: 1}
+    - {name: sar_done_raw, dir: in, width: 1}
+    - {name: sar_data_raw, dir: in, width: 8}
+    - {name: sar_code, dir: out, width: 8}
+    - {name: sar_valid, dir: out, width: 1}
+  reset_outputs: {sar_start: 0, sar_clk: 1, sar_code: 0, sar_valid: 0}
+  regmap_fields: [ADC_CFG.ch_en, ADC_CFG.sar_div, SAR_V.code]
+requirements:
+  - {id: REQ-sar_if-01, text: "sar_done_raw and sar_data_raw through 2-FF synchronizers", limits: {ff_stages: 2}}
+  - {id: REQ-sar_if-02, text: "accepted sample_strobe gives one sar_clk low pulse of 16+2*sar_div clk; ignored while busy; none with ch_en0=0", limits: {tolerance_clk: 0, extra_pulses: 0}}
+  - {id: REQ-sar_if-03, text: "captures sar_data XOR CODE_XOR on synced DONE rising while busy; one sar_valid within 4 clk", limits: {errors: 0, max_cycles: 4, n_codes: 1000}}
+  - {id: REQ-sar_if-04, text: "timeout returns to idle without sar_valid", limits: {hangs: 0}}
+  - {id: REQ-sar_if-05, text: "sar_ch is constant 0", limits: {max_violations: 0}}
+  - {id: REQ-sar_if-06, text: "sar_code changes only with sar_valid", limits: {max_violations: 0}}
+  - {id: REQ-sar_if-07, text: "sar_start = ch_en0 registered, 0 in reset", limits: {tolerance_clk: 0, max_violations: 0}}
+  - {id: REQ-sar_if-08, text: "sar_clk/sar_start straight from FFs; sar_clk high in reset and idle", limits: {max_violations: 0}}
+  - {id: REQ-sar_if-09, text: "code mapping raw XOR CODE_XOR, order inverted at 0x7F", limits: {errors: 0}}
+out_of_scope:
+  - SAR macro, mux, reference
+  - Channel 1 conversion
+  - Normalization and source select (adc_sel)
+  - SAR calibration, input range, cold-corner error
+  - Median filter

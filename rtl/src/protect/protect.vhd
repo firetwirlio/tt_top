@@ -1,4 +1,4 @@
--- Digital OVP / UVP / OCP on the loop ADC codes (contract: docs/ai/contract-drafts/protect.md).
+-- Digital OVP / UVP / OCP on the loop ADC codes (contract: docs/contracts/protect.md).
 -- Each limit has a 1-bit history: "the previous valid sample was out of limit". A flag sets
 -- when the current valid sample and the previous one are both out of limit (N = 2
 -- consecutive samples, Blake 11-17), so a single out-of-limit sample never trips.

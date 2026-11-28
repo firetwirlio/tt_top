@@ -1,5 +1,5 @@
 -- Last logic between the DPWM and the gate pins Q1..Q4
--- (contract: docs/ai/contract-drafts/gate_safety.md, architecture.md "Gate safety rules").
+-- (contract: docs/contracts/gate_safety.md, architecture.md "Gate safety rules").
 -- Bit order of pwm_q and q: 0 = Q1 buck HS, 1 = Q2 buck LS, 2 = Q3 boost LS, 3 = Q4 boost HS.
 --
 --   il        = pwm_q with the interlock: a leg whose HS and LS are both requested gets
@@ -14,7 +14,9 @@
 -- into sticky flags: low for 3 clk latches the flag (sync 2 clk + flag register 1 clk).
 -- Max-on watchdog on Q1 and Q3 only (Blake 11-17, Q3), one counter each: it counts clk
 -- edges with q high and trips on the edge that ends wdog_max + 1 consecutive high clk, so
--- q is low from that edge on. Every flag clears only on its strobe while its cause is gone
+-- q is low from that edge on. wdog_max = 0 is not an off value: a watched gate trips after
+-- 1 clk high (REQ-gate_safety-09). fault_n = rst_n and not fault_latched, so it is low in
+-- reset without a clock, like q. Every flag clears only on its strobe while its cause is gone
 -- (set wins over clear).
 library ieee;
 use ieee.std_logic_1164.all;
@@ -31,7 +33,7 @@ entity gate_safety is
     pwm_q         : in  std_logic_vector(3 downto 0);
     enable        : in  std_logic;
     fault_in      : in  std_logic;
-    wdog_max      : in  std_logic_vector(WDOG_MAX_MAX_ON_W - 1 downto 0);
+    wdog_max      : in  std_logic_vector(11 downto 0);     -- contract width (core_top pads WDOG_MAX[11:4])
     clear_kill    : in  std_logic;
     clear_ocp     : in  std_logic;
     clear_wdog    : in  std_logic;
@@ -50,7 +52,7 @@ architecture rtl of gate_safety is
   signal gate_allow              : std_logic;
   signal il                      : std_logic_vector(3 downto 0);
   signal q_i                     : std_logic_vector(3 downto 0);
-  signal cnt1, cnt3              : unsigned(WDOG_MAX_MAX_ON_W - 1 downto 0);
+  signal cnt1, cnt3              : unsigned(11 downto 0);
   signal trip                    : std_logic;
 begin
   u_sync_kill : entity work.sync2
@@ -130,5 +132,6 @@ begin
   fault_kill <= f_kill;
   fault_ocp  <= f_ocp;
   fault_wdog <= f_wdog;
-  fault_n    <= not fault_latched;
+  -- Low while any fault is latched, and low in reset with no clock (REQ-gate_safety-01).
+  fault_n    <= rst_n and not fault_latched;
 end architecture rtl;

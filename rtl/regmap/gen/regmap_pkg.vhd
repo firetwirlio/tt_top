@@ -20,35 +20,17 @@ package regmap_pkg is
   constant ID_CHIP_LSB : natural := 8;
   constant ID_CHIP_W   : natural := 8;
 
-  -- 0x01 SCRATCH: Link test register; reads back what was written
-  constant ADDR_SCRATCH : std_logic_vector(6 downto 0) := "0000001";
-  constant SCRATCH_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant SCRATCH_RW_MASK  : std_logic_vector(15 downto 0) := "1111111111111111";
-  constant SCRATCH_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant SCRATCH_SHADOW   : boolean := false;
-  constant SCRATCH_LOCKED   : boolean := false;
-  constant SCRATCH_VALUE_LSB : natural := 0;
-  constant SCRATCH_VALUE_W   : natural := 16;
-
   -- 0x02 CTRL: Global control
   constant ADDR_CTRL : std_logic_vector(6 downto 0) := "0000010";
   constant CTRL_RESET    : std_logic_vector(15 downto 0) := "0000000000100000";
-  constant CTRL_RW_MASK  : std_logic_vector(15 downto 0) := "0000000001111111";
+  constant CTRL_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000100001";
   constant CTRL_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant CTRL_SHADOW   : boolean := false;
   constant CTRL_LOCKED   : boolean := false;
   constant CTRL_ENABLE_LSB : natural := 0;
   constant CTRL_ENABLE_W   : natural := 1;
-  constant CTRL_MODE_FORCE_LSB : natural := 1;
-  constant CTRL_MODE_FORCE_W   : natural := 2;
-  constant CTRL_LOOP_EN_LSB : natural := 3;
-  constant CTRL_LOOP_EN_W   : natural := 1;
-  constant CTRL_ADC_SEL_LSB : natural := 4;
-  constant CTRL_ADC_SEL_W   : natural := 1;
   constant CTRL_DITHER_EN_LSB : natural := 5;
   constant CTRL_DITHER_EN_W   : natural := 1;
-  constant CTRL_PUF_EN_LSB : natural := 6;
-  constant CTRL_PUF_EN_W   : natural := 1;
 
   -- 0x03 STATUS: Faults (sticky, write 1 to clear) and live state
   constant ADDR_STATUS : std_logic_vector(6 downto 0) := "0000011";
@@ -67,14 +49,6 @@ package regmap_pkg is
   constant STATUS_FAULT_WDOG_W   : natural := 1;
   constant STATUS_FAULT_KILL_LSB : natural := 4;
   constant STATUS_FAULT_KILL_W   : natural := 1;
-  constant STATUS_MODE_CUR_LSB : natural := 5;
-  constant STATUS_MODE_CUR_W   : natural := 2;
-  constant STATUS_CC_ACTIVE_LSB : natural := 7;
-  constant STATUS_CC_ACTIVE_W   : natural := 1;
-  constant STATUS_SS_DONE_LSB : natural := 8;
-  constant STATUS_SS_DONE_W   : natural := 1;
-  constant STATUS_ADC_VALID_LSB : natural := 9;
-  constant STATUS_ADC_VALID_W   : natural := 1;
 
   -- 0x04 LOCK: Write the unlock key to allow enable and locked-register writes
   constant ADDR_LOCK : std_logic_vector(6 downto 0) := "0000100";
@@ -96,7 +70,7 @@ package regmap_pkg is
   constant PWM_PERIOD_PERIOD_LSB : natural := 0;
   constant PWM_PERIOD_PERIOD_W   : natural := 10;
 
-  -- 0x09 DUTY_BUCK: Open-loop buck-leg duty
+  -- 0x09 DUTY_BUCK: Buck-leg duty, written by the firmware loop
   constant ADDR_DUTY_BUCK : std_logic_vector(6 downto 0) := "0001001";
   constant DUTY_BUCK_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
   constant DUTY_BUCK_RW_MASK  : std_logic_vector(15 downto 0) := "0011111111111111";
@@ -108,7 +82,7 @@ package regmap_pkg is
   constant DUTY_BUCK_INTEGER_LSB : natural := 4;
   constant DUTY_BUCK_INTEGER_W   : natural := 10;
 
-  -- 0x0A DUTY_BOOST: Open-loop boost-leg duty
+  -- 0x0A DUTY_BOOST: Boost-leg duty, written by the firmware loop
   constant ADDR_DUTY_BOOST : std_logic_vector(6 downto 0) := "0001010";
   constant DUTY_BOOST_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
   constant DUTY_BOOST_RW_MASK  : std_logic_vector(15 downto 0) := "0011111111111111";
@@ -132,152 +106,50 @@ package regmap_pkg is
   constant DEADTIME_FALL_LSB : natural := 5;
   constant DEADTIME_FALL_W   : natural := 5;
 
-  -- 0x0C MODE_HYST: Mode FSM duty thresholds with hysteresis
-  constant ADDR_MODE_HYST : std_logic_vector(6 downto 0) := "0001100";
-  constant MODE_HYST_RESET    : std_logic_vector(15 downto 0) := "0011001000011001";
-  constant MODE_HYST_RW_MASK  : std_logic_vector(15 downto 0) := "1111111111111111";
-  constant MODE_HYST_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant MODE_HYST_SHADOW   : boolean := false;
-  constant MODE_HYST_LOCKED   : boolean := false;
-  constant MODE_HYST_BUCK_BB_LSB : natural := 0;
-  constant MODE_HYST_BUCK_BB_W   : natural := 8;
-  constant MODE_HYST_BB_BOOST_LSB : natural := 8;
-  constant MODE_HYST_BB_BOOST_W   : natural := 8;
-
   -- 0x0D WDOG_MAX: Max-on-time watchdog limit per gate
   constant ADDR_WDOG_MAX : std_logic_vector(6 downto 0) := "0001101";
-  constant WDOG_MAX_RESET    : std_logic_vector(15 downto 0) := "0000111111111111";
-  constant WDOG_MAX_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
+  constant WDOG_MAX_RESET    : std_logic_vector(15 downto 0) := "0000000100000000";
+  constant WDOG_MAX_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111110000";
   constant WDOG_MAX_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant WDOG_MAX_SHADOW   : boolean := false;
   constant WDOG_MAX_LOCKED   : boolean := true;
-  constant WDOG_MAX_MAX_ON_LSB : natural := 0;
-  constant WDOG_MAX_MAX_ON_W   : natural := 12;
-
-  -- 0x10 VSET: CV target
-  constant ADDR_VSET : std_logic_vector(6 downto 0) := "0010000";
-  constant VSET_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant VSET_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
-  constant VSET_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant VSET_SHADOW   : boolean := false;
-  constant VSET_LOCKED   : boolean := false;
-  constant VSET_CODE_LSB : natural := 0;
-  constant VSET_CODE_W   : natural := 12;
-
-  -- 0x11 ISET: CC limit (firmware also lowers it for the PD input limit)
-  constant ADDR_ISET : std_logic_vector(6 downto 0) := "0010001";
-  constant ISET_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant ISET_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
-  constant ISET_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant ISET_SHADOW   : boolean := false;
-  constant ISET_LOCKED   : boolean := false;
-  constant ISET_CODE_LSB : natural := 0;
-  constant ISET_CODE_W   : natural := 12;
-
-  -- 0x12 KP_V: CV proportional gain
-  constant ADDR_KP_V : std_logic_vector(6 downto 0) := "0010010";
-  constant KP_V_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KP_V_RW_MASK  : std_logic_vector(15 downto 0) := "0000000011111111";
-  constant KP_V_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KP_V_SHADOW   : boolean := false;
-  constant KP_V_LOCKED   : boolean := false;
-  constant KP_V_GAIN_LSB : natural := 0;
-  constant KP_V_GAIN_W   : natural := 8;
-
-  -- 0x13 KI_V: CV integral gain
-  constant ADDR_KI_V : std_logic_vector(6 downto 0) := "0010011";
-  constant KI_V_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KI_V_RW_MASK  : std_logic_vector(15 downto 0) := "0000000011111111";
-  constant KI_V_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KI_V_SHADOW   : boolean := false;
-  constant KI_V_LOCKED   : boolean := false;
-  constant KI_V_GAIN_LSB : natural := 0;
-  constant KI_V_GAIN_W   : natural := 8;
-
-  -- 0x14 KP_I: CC proportional gain
-  constant ADDR_KP_I : std_logic_vector(6 downto 0) := "0010100";
-  constant KP_I_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KP_I_RW_MASK  : std_logic_vector(15 downto 0) := "0000000011111111";
-  constant KP_I_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KP_I_SHADOW   : boolean := false;
-  constant KP_I_LOCKED   : boolean := false;
-  constant KP_I_GAIN_LSB : natural := 0;
-  constant KP_I_GAIN_W   : natural := 8;
-
-  -- 0x15 KI_I: CC integral gain
-  constant ADDR_KI_I : std_logic_vector(6 downto 0) := "0010101";
-  constant KI_I_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KI_I_RW_MASK  : std_logic_vector(15 downto 0) := "0000000011111111";
-  constant KI_I_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant KI_I_SHADOW   : boolean := false;
-  constant KI_I_LOCKED   : boolean := false;
-  constant KI_I_GAIN_LSB : natural := 0;
-  constant KI_I_GAIN_W   : natural := 8;
-
-  -- 0x16 GAIN_BOOST: Gain set select / scale for boost mode (gain scheduling)
-  constant ADDR_GAIN_BOOST : std_logic_vector(6 downto 0) := "0010110";
-  constant GAIN_BOOST_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant GAIN_BOOST_RW_MASK  : std_logic_vector(15 downto 0) := "0000000011111111";
-  constant GAIN_BOOST_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant GAIN_BOOST_SHADOW   : boolean := false;
-  constant GAIN_BOOST_LOCKED   : boolean := false;
-  constant GAIN_BOOST_SCALE_LSB : natural := 0;
-  constant GAIN_BOOST_SCALE_W   : natural := 8;
-
-  -- 0x17 INT_LIMIT: Integrator anti-windup clamp
-  constant ADDR_INT_LIMIT : std_logic_vector(6 downto 0) := "0010111";
-  constant INT_LIMIT_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant INT_LIMIT_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
-  constant INT_LIMIT_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant INT_LIMIT_SHADOW   : boolean := false;
-  constant INT_LIMIT_LOCKED   : boolean := false;
-  constant INT_LIMIT_LIMIT_LSB : natural := 0;
-  constant INT_LIMIT_LIMIT_W   : natural := 12;
-
-  -- 0x18 SS_RATE: Soft-start ramp step
-  constant ADDR_SS_RATE : std_logic_vector(6 downto 0) := "0011000";
-  constant SS_RATE_RESET    : std_logic_vector(15 downto 0) := "0000000000000001";
-  constant SS_RATE_RW_MASK  : std_logic_vector(15 downto 0) := "0000000011111111";
-  constant SS_RATE_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant SS_RATE_SHADOW   : boolean := false;
-  constant SS_RATE_LOCKED   : boolean := false;
-  constant SS_RATE_STEP_LSB : natural := 0;
-  constant SS_RATE_STEP_W   : natural := 8;
+  constant WDOG_MAX_MAX_ON_LSB : natural := 4;
+  constant WDOG_MAX_MAX_ON_W   : natural := 8;
 
   -- 0x19 OVP_LIM: Over-voltage limit
   constant ADDR_OVP_LIM : std_logic_vector(6 downto 0) := "0011001";
-  constant OVP_LIM_RESET    : std_logic_vector(15 downto 0) := "0000111111111111";
-  constant OVP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
+  constant OVP_LIM_RESET    : std_logic_vector(15 downto 0) := "0000111111110000";
+  constant OVP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111110000";
   constant OVP_LIM_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant OVP_LIM_SHADOW   : boolean := false;
   constant OVP_LIM_LOCKED   : boolean := false;
-  constant OVP_LIM_CODE_LSB : natural := 0;
-  constant OVP_LIM_CODE_W   : natural := 12;
+  constant OVP_LIM_CODE_LSB : natural := 4;
+  constant OVP_LIM_CODE_W   : natural := 8;
 
   -- 0x1A UVP_LIM: Under-voltage limit
   constant ADDR_UVP_LIM : std_logic_vector(6 downto 0) := "0011010";
   constant UVP_LIM_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant UVP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
+  constant UVP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111110000";
   constant UVP_LIM_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant UVP_LIM_SHADOW   : boolean := false;
   constant UVP_LIM_LOCKED   : boolean := false;
-  constant UVP_LIM_CODE_LSB : natural := 0;
-  constant UVP_LIM_CODE_W   : natural := 12;
+  constant UVP_LIM_CODE_LSB : natural := 4;
+  constant UVP_LIM_CODE_W   : natural := 8;
 
   -- 0x1B OCP_LIM: Digital over-current limit
   constant ADDR_OCP_LIM : std_logic_vector(6 downto 0) := "0011011";
-  constant OCP_LIM_RESET    : std_logic_vector(15 downto 0) := "0000111111111111";
-  constant OCP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111111111";
+  constant OCP_LIM_RESET    : std_logic_vector(15 downto 0) := "0000111111110000";
+  constant OCP_LIM_RW_MASK  : std_logic_vector(15 downto 0) := "0000111111110000";
   constant OCP_LIM_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant OCP_LIM_SHADOW   : boolean := false;
   constant OCP_LIM_LOCKED   : boolean := false;
-  constant OCP_LIM_CODE_LSB : natural := 0;
-  constant OCP_LIM_CODE_W   : natural := 12;
+  constant OCP_LIM_CODE_LSB : natural := 4;
+  constant OCP_LIM_CODE_W   : natural := 8;
 
   -- 0x1C ADC_CFG: ADC sequencing
   constant ADDR_ADC_CFG : std_logic_vector(6 downto 0) := "0011100";
-  constant ADC_CFG_RESET    : std_logic_vector(15 downto 0) := "1100000001111101";
-  constant ADC_CFG_RW_MASK  : std_logic_vector(15 downto 0) := "1111111111111111";
+  constant ADC_CFG_RESET    : std_logic_vector(15 downto 0) := "0100000001111101";
+  constant ADC_CFG_RW_MASK  : std_logic_vector(15 downto 0) := "0111111111111111";
   constant ADC_CFG_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
   constant ADC_CFG_SHADOW   : boolean := false;
   constant ADC_CFG_LOCKED   : boolean := false;
@@ -286,27 +158,7 @@ package regmap_pkg is
   constant ADC_CFG_SAR_DIV_LSB : natural := 10;
   constant ADC_CFG_SAR_DIV_W   : natural := 4;
   constant ADC_CFG_CH_EN_LSB : natural := 14;
-  constant ADC_CFG_CH_EN_W   : natural := 2;
-
-  -- 0x1D ADC_V: Vout code closing the loop (selected by CTRL.adc_sel)
-  constant ADDR_ADC_V : std_logic_vector(6 downto 0) := "0011101";
-  constant ADC_V_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant ADC_V_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant ADC_V_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant ADC_V_SHADOW   : boolean := false;
-  constant ADC_V_LOCKED   : boolean := false;
-  constant ADC_V_CODE_LSB : natural := 0;
-  constant ADC_V_CODE_W   : natural := 12;
-
-  -- 0x1E ADC_I: Iout code closing the loop (selected by CTRL.adc_sel)
-  constant ADDR_ADC_I : std_logic_vector(6 downto 0) := "0011110";
-  constant ADC_I_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant ADC_I_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant ADC_I_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant ADC_I_SHADOW   : boolean := false;
-  constant ADC_I_LOCKED   : boolean := false;
-  constant ADC_I_CODE_LSB : natural := 0;
-  constant ADC_I_CODE_W   : natural := 12;
+  constant ADC_CFG_CH_EN_W   : natural := 1;
 
   -- 0x1F SAR_V: Latest on-chip SAR code, channel 0 (Vout)
   constant ADDR_SAR_V : std_logic_vector(6 downto 0) := "0011111";
@@ -317,16 +169,6 @@ package regmap_pkg is
   constant SAR_V_LOCKED   : boolean := false;
   constant SAR_V_CODE_LSB : natural := 0;
   constant SAR_V_CODE_W   : natural := 8;
-
-  -- 0x20 SAR_I: Latest on-chip SAR code, channel 1 (Iout)
-  constant ADDR_SAR_I : std_logic_vector(6 downto 0) := "0100000";
-  constant SAR_I_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant SAR_I_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant SAR_I_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant SAR_I_SHADOW   : boolean := false;
-  constant SAR_I_LOCKED   : boolean := false;
-  constant SAR_I_CODE_LSB : natural := 0;
-  constant SAR_I_CODE_W   : natural := 8;
 
   -- 0x21 EXT_V: Latest external ADC code, Vout
   constant ADDR_EXT_V : std_logic_vector(6 downto 0) := "0100001";
@@ -348,18 +190,6 @@ package regmap_pkg is
   constant EXT_I_CODE_LSB : natural := 0;
   constant EXT_I_CODE_W   : natural := 12;
 
-  -- 0x23 DUTY_ACT: Duty currently applied
-  constant ADDR_DUTY_ACT : std_logic_vector(6 downto 0) := "0100011";
-  constant DUTY_ACT_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant DUTY_ACT_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant DUTY_ACT_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant DUTY_ACT_SHADOW   : boolean := false;
-  constant DUTY_ACT_LOCKED   : boolean := false;
-  constant DUTY_ACT_DITHER_LSB : natural := 0;
-  constant DUTY_ACT_DITHER_W   : natural := 4;
-  constant DUTY_ACT_INTEGER_LSB : natural := 4;
-  constant DUTY_ACT_INTEGER_W   : natural := 10;
-
   -- 0x24 RAW_IN: Synchronized raw input pins
   constant ADDR_RAW_IN : std_logic_vector(6 downto 0) := "0100100";
   constant RAW_IN_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
@@ -375,58 +205,4 @@ package regmap_pkg is
   constant RAW_IN_HW_KILL_N_W   : natural := 1;
   constant RAW_IN_TEST_MODE_LSB : natural := 3;
   constant RAW_IN_TEST_MODE_W   : natural := 1;
-
-  -- 0x28 PUF_CTRL: PUF measurement control
-  constant ADDR_PUF_CTRL : std_logic_vector(6 downto 0) := "0101000";
-  constant PUF_CTRL_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CTRL_RW_MASK  : std_logic_vector(15 downto 0) := "0000001111111111";
-  constant PUF_CTRL_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CTRL_SHADOW   : boolean := false;
-  constant PUF_CTRL_LOCKED   : boolean := false;
-  constant PUF_CTRL_START_LSB : natural := 0;
-  constant PUF_CTRL_START_W   : natural := 1;
-  constant PUF_CTRL_PAIR_SEL_LSB : natural := 1;
-  constant PUF_CTRL_PAIR_SEL_W   : natural := 5;
-  constant PUF_CTRL_GATE_TIME_LSB : natural := 6;
-  constant PUF_CTRL_GATE_TIME_W   : natural := 4;
-
-  -- 0x29 PUF_CNT_A: PUF counter A
-  constant ADDR_PUF_CNT_A : std_logic_vector(6 downto 0) := "0101001";
-  constant PUF_CNT_A_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_A_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_A_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_A_SHADOW   : boolean := false;
-  constant PUF_CNT_A_LOCKED   : boolean := false;
-  constant PUF_CNT_A_COUNT_LSB : natural := 0;
-  constant PUF_CNT_A_COUNT_W   : natural := 16;
-
-  -- 0x2A PUF_CNT_B: PUF counter B
-  constant ADDR_PUF_CNT_B : std_logic_vector(6 downto 0) := "0101010";
-  constant PUF_CNT_B_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_B_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_B_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_CNT_B_SHADOW   : boolean := false;
-  constant PUF_CNT_B_LOCKED   : boolean := false;
-  constant PUF_CNT_B_COUNT_LSB : natural := 0;
-  constant PUF_CNT_B_COUNT_W   : natural := 16;
-
-  -- 0x2B PUF_RESP: PUF response bits
-  constant ADDR_PUF_RESP : std_logic_vector(6 downto 0) := "0101011";
-  constant PUF_RESP_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_RESP_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_RESP_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant PUF_RESP_SHADOW   : boolean := false;
-  constant PUF_RESP_LOCKED   : boolean := false;
-  constant PUF_RESP_RESP_LSB : natural := 0;
-  constant PUF_RESP_RESP_W   : natural := 16;
-
-  -- 0x30 DBG_MUX: Debug mux select for uio[7:1]
-  constant ADDR_DBG_MUX : std_logic_vector(6 downto 0) := "0110000";
-  constant DBG_MUX_RESET    : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant DBG_MUX_RW_MASK  : std_logic_vector(15 downto 0) := "0000000000001111";
-  constant DBG_MUX_W1C_MASK : std_logic_vector(15 downto 0) := "0000000000000000";
-  constant DBG_MUX_SHADOW   : boolean := false;
-  constant DBG_MUX_LOCKED   : boolean := false;
-  constant DBG_MUX_SEL_LSB : natural := 0;
-  constant DBG_MUX_SEL_W   : natural := 4;
 end package regmap_pkg;

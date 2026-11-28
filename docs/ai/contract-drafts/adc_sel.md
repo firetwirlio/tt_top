@@ -1,5 +1,7 @@
 # Contract: adc_sel
 
+> **Removed from silicon 2026-11-20 (D-20261120-area-cuts-round2, firmware loop).** Not instantiated in core_top; the RTL is deleted from rtl/src on rtl/resize-2x2 and kept in history (branch rtl/sar-spim-adcsel-dbg) for rev B. protect now reads the external ADC pair directly.
+
 Status: **draft** (agent, Opus 5.5, 2026-11-17). Needs Blake's approval.
 Machine-readable copy: `adc_sel.yaml`.
 Sources: D-20261117-sar-vout-only (ADC_I always from the external ADC; CTRL.adc_sel still picks the Vout source), regmap CTRL.adc_sel, ADC_V, ADC_I, STATUS.adc_valid (VSET/ISET/limits are "12-bit ADC codes, SAR left-aligned"); hil/model/psumodel/adc.py (codes left-aligned to 12 bits).

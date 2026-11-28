@@ -7,22 +7,13 @@
 |---|---|---|---|---|---|---|---|
 | 0x00 | ID |  | [7:0] | version | RO | 0x1 | Register map / RTL version |
 |  |  |  | [15:8] | chip | RO | 0x26 | Chip ID (TBD: 0x26 (SKY26) proposed) |
-| 0x01 | SCRATCH |  | [15:0] | value | RW | 0x0 | Scratch value |
 | 0x02 | CTRL |  | [0] | enable | RW | 0x0 | Enable gate drive (needs the LOCK unlock sequence) |
-|  |  |  | [2:1] | mode_force | RW | 0x0 | 0 auto, 1 buck, 2 buck-boost, 3 boost |
-|  |  |  | [3] | loop_en | RW | 0x0 | 1 closed loop (CV/CC), 0 open loop from DUTY_BUCK / DUTY_BOOST |
-|  |  |  | [4] | adc_sel | RW | 0x0 | Loop feedback source: 0 on-chip SAR, 1 external ADC |
 |  |  |  | [5] | dither_en | RW | 0x1 | Enable 4-bit DPWM dither (TBD: Reset 1 proposed (dither is required at 8-bit SAR)) |
-|  |  |  | [6] | puf_en | RW | 0x0 | Enable PUF ring oscillators |
 | 0x03 | STATUS |  | [0] | fault_ocp | W1C | 0x0 | Over-current (ocp_n pin or OCP_LIM) |
 |  |  |  | [1] | fault_ovp | W1C | 0x0 | Over-voltage (OVP_LIM) |
 |  |  |  | [2] | fault_uvp | W1C | 0x0 | Under-voltage (UVP_LIM) |
 |  |  |  | [3] | fault_wdog | W1C | 0x0 | Max-on-time watchdog |
 |  |  |  | [4] | fault_kill | W1C | 0x0 | hw_kill_n asserted |
-|  |  |  | [6:5] | mode_cur | RO | 0x0 | Current mode: 1 buck, 2 buck-boost, 3 boost |
-|  |  |  | [7] | cc_active | RO | 0x0 | CC loop is selected by min-select |
-|  |  |  | [8] | ss_done | RO | 0x0 | Soft-start finished |
-|  |  |  | [9] | adc_valid | RO | 0x0 | Selected ADC has produced a valid reading |
 | 0x04 | LOCK |  | [15:0] | key | WO | 0x0 | Unlock key (see unlock_key) |
 | 0x08 | PWM_PERIOD | shadow | [9:0] | period | RW | 0xFA | Period in clk counts (250 = 200 kHz at 50 MHz) |
 | 0x09 | DUTY_BUCK | shadow | [3:0] | dither | RW | 0x0 | Fractional duty (dither) |
@@ -31,40 +22,17 @@
 |  |  |  | [13:4] | integer | RW | 0x0 | Integer duty in clk counts |
 | 0x0B | DEADTIME | shadow, locked | [4:0] | rise | RW | 0x5 | Rising-edge dead time in clk (20 ns steps) (TBD: Reset 5 (100 ns) proposed) |
 |  |  |  | [9:5] | fall | RW | 0x5 | Falling-edge dead time in clk (20 ns steps) (TBD: Reset 5 (100 ns) proposed) |
-| 0x0C | MODE_HYST |  | [7:0] | buck_bb | RW | 0x19 | Buck-leg off margin in counts (mode_fsm contract, Blake 2026-11-17) |
-|  |  |  | [15:8] | bb_boost | RW | 0x32 | Buck-boost span in counts (mode_fsm contract, Blake 2026-11-17) |
-| 0x0D | WDOG_MAX | locked | [11:0] | max_on | RW | 0xFFF | Max gate high time in clk counts (TBD: Width 12 proposed (> one 10-bit period)) |
-| 0x10 | VSET |  | [11:0] | code | RW | 0x0 | Vout target as a 12-bit ADC code (TBD: Codes normalized to 12 bits (SAR left-aligned) proposed) |
-| 0x11 | ISET |  | [11:0] | code | RW | 0x0 | Iout limit as a 12-bit ADC code (TBD: Codes normalized to 12 bits proposed) |
-| 0x12 | KP_V |  | [7:0] | gain | RW | 0x0 | Fixed-point gain (TBD: Width and format from the Python model) |
-| 0x13 | KI_V |  | [7:0] | gain | RW | 0x0 | Fixed-point gain (TBD: Width and format from the Python model) |
-| 0x14 | KP_I |  | [7:0] | gain | RW | 0x0 | Fixed-point gain (TBD: Width and format from the Python model) |
-| 0x15 | KI_I |  | [7:0] | gain | RW | 0x0 | Fixed-point gain (TBD: Width and format from the Python model) |
-| 0x16 | GAIN_BOOST |  | [7:0] | scale | RW | 0x0 | Boost-mode gain scale (TBD: Encoding from the Python model) |
-| 0x17 | INT_LIMIT |  | [11:0] | limit | RW | 0x0 | Integrator clamp (TBD: Width from the Python model) |
-| 0x18 | SS_RATE |  | [7:0] | step | RW | 0x1 | Setpoint step per PWM period (TBD: Units from the Python model) |
-| 0x19 | OVP_LIM |  | [11:0] | code | RW | 0xFFF | Vout limit as a 12-bit ADC code |
-| 0x1A | UVP_LIM |  | [11:0] | code | RW | 0x0 | Vout floor as a 12-bit ADC code |
-| 0x1B | OCP_LIM |  | [11:0] | code | RW | 0xFFF | Iout limit as a 12-bit ADC code |
+| 0x0D | WDOG_MAX | locked | [11:4] | max_on | RW | 0x10 | Max gate high time = WDOG_MAX[11:4]*16 + 15 clk; write the 12-bit clk count, bits 3:0 read 0 (D-20261125-area-cuts-round3). Reset 0x10 = 271 clk = 5.4 us, just over one 250-clk period (D-20261125-wdog-reset) |
+| 0x19 | OVP_LIM |  | [11:4] | code | RW | 0xFF | Vout limit, bits 11:4 of the 12-bit EXT_V code; trips above code[11:4]*16 + 15 (bits 3:0 read 0) |
+| 0x1A | UVP_LIM |  | [11:4] | code | RW | 0x0 | Vout floor, bits 11:4 of the 12-bit EXT_V code; trips below code[11:4]*16 (bits 3:0 read 0) |
+| 0x1B | OCP_LIM |  | [11:4] | code | RW | 0xFF | Iout limit, bits 11:4 of the 12-bit EXT_I code; trips above code[11:4]*16 + 15 (bits 3:0 read 0) |
 | 0x1C | ADC_CFG |  | [9:0] | sample_point | RW | 0x7D | SAR start strobe position in the PWM period (clk counts) (TBD: Reset mid-period proposed) |
-|  |  |  | [13:10] | sar_div | RW | 0x0 | SAR clock divider (TBD: Depends on TBD-1029 (SAR self-timed or clocked)) |
-|  |  |  | [15:14] | ch_en | RW | 0x3 | Channel enables: bit 0 Vout, bit 1 Iout |
-| 0x1D | ADC_V |  | [11:0] | code | RO | 0x0 | Vout code |
-| 0x1E | ADC_I |  | [11:0] | code | RO | 0x0 | Iout code |
+|  |  |  | [13:10] | sar_div | RW | 0x0 | sar_clk low (convert) time = 16 + 2*sar_div clk (D-20261118-sar-handshake) |
+|  |  |  | [14] | ch_en | RW | 0x1 | Enables SAR Vout conversions (bit 15 removed 11-25: Vout-only SAR) |
 | 0x1F | SAR_V |  | [7:0] | code | RO | 0x0 | SAR code (TBD: 8 bits for tt06-sar; 12 if the JKU SAR is picked) |
-| 0x20 | SAR_I |  | [7:0] | code | RO | 0x0 | SAR code (TBD: 8 bits for tt06-sar; 12 if the JKU SAR is picked) |
 | 0x21 | EXT_V |  | [11:0] | code | RO | 0x0 | External ADC code |
 | 0x22 | EXT_I |  | [11:0] | code | RO | 0x0 | External ADC code |
-| 0x23 | DUTY_ACT |  | [3:0] | dither | RO | 0x0 | Fractional duty |
-|  |  |  | [13:4] | integer | RO | 0x0 | Integer duty in clk counts |
 | 0x24 | RAW_IN |  | [0] | ext_cmp | RO | 0x0 | ui[5] |
 |  |  |  | [1] | ocp_n | RO | 0x0 | ui[4] |
 |  |  |  | [2] | hw_kill_n | RO | 0x0 | ui[6] |
 |  |  |  | [3] | test_mode | RO | 0x0 | ui[7] |
-| 0x28 | PUF_CTRL |  | [0] | start | RW | 0x0 | Start a measurement (self-clearing) (TBD: Self-clearing behaviour proposed) |
-|  |  |  | [5:1] | pair_sel | RW | 0x0 | Ring-oscillator pair select (TBD: Pair count set by the PUF area budget) |
-|  |  |  | [9:6] | gate_time | RW | 0x0 | Counting window (log2 clk) (TBD: Encoding proposed) |
-| 0x29 | PUF_CNT_A |  | [15:0] | count | RO | 0x0 | Oscillator A count |
-| 0x2A | PUF_CNT_B |  | [15:0] | count | RO | 0x0 | Oscillator B count |
-| 0x2B | PUF_RESP |  | [15:0] | resp | RO | 0x0 | Response bits |
-| 0x30 | DBG_MUX |  | [3:0] | sel | RW | 0x0 | Debug select (TBD: Width proposed) |

@@ -77,7 +77,10 @@ def render(decisions):
         "|----|------|-------|--------|-------|----|------------|",
     ]
     for d in sorted(decisions, key=lambda x: (x["date"], x["id"])):
-        by = d["author"] if d["approver"] in (None, "", d["author"]) else f"{d['author']}, approved {d['approver']}"
+        by = d["author"]
+        if d["approver"] not in (None, "", d["author"]):
+            role = "for review by" if d["status"] == "proposed" else "approved"
+            by = f"{by}, {role} {d['approver']}"
         sup = ", ".join(d["supersedes"])
         cells = [f"[{d['id']}]({d['id']}.md)", d["date"], d["title"], d["status"], str(d["scope"]), str(by), sup]
         rows.append("| " + " | ".join(c.replace("|", "/") for c in cells) + " |")

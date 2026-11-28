@@ -109,7 +109,11 @@ begin
           clk_q <= '1';
         end if;
         if wait_q = '1' then
-          if done_rise = '1' then
+          -- A DONE seen at cnt 0 or 1 was sampled by the first synchronizer
+          -- stage on or before this launch edge. Only later edges can belong
+          -- to the new conversion. The first post-launch sample reaches this
+          -- process with cnt = 2; capture latency for a fresh DONE is unchanged.
+          if done_rise = '1' and cnt >= 2 then
             wait_q <= '0';
             cap    <= '1';
           elsif cnt = SAR_TIMEOUT - 1 then

@@ -55,9 +55,14 @@ ifeq ($(USE_CONTAINER),1)
 else
 	mkdir -p build/sar-settling
 	cd build/sar-settling && "$(GHDL)" -a --std=08 ../../rtl/regmap/gen/regmap_pkg.vhd \
-	    ../../rtl/src/sync2/sync2.vhd ../../rtl/src/sar_if/sar_if.vhd ../../verif/sar_if/tb_sar_settling.vhd
+	    ../../rtl/src/sync2/sync2.vhd ../../rtl/src/sar_if/sar_if.vhd ../../verif/sar_if/tb_sar_settling.vhd \
+	    ../../verif/sar_if/tb_sar_rearm.vhd
 	cd build/sar-settling && "$(GHDL)" -e --std=08 tb_sar_settling
-	cd build/sar-settling && "$(GHDL)" -r --std=08 tb_sar_settling --assert-level=error | sed 's/^.*(report note): \(@@CHECK .*\)$$/\1/'
+	set -o pipefail; cd build/sar-settling && "$(GHDL)" -r --std=08 tb_sar_settling --assert-level=error | sed 's/^.*(report note): \(@@CHECK .*\)$$/\1/'
+	cd build/sar-settling && "$(GHDL)" -e --std=08 tb_sar_rearm
+	set -o pipefail; cd build/sar-settling && for timeout in 54 64 65; do \
+	    "$(GHDL)" -r --std=08 tb_sar_rearm -gtimeout_clks=$$timeout --assert-level=error || exit 1; \
+	done | sed 's/^.*(report note): \(@@CHECK .*\)$$/\1/'
 endif
 
 regmap: ## Regenerate regmap views from regmap.yaml; fail if they differ from git

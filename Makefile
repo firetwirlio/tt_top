@@ -114,4 +114,8 @@ $(NOT_IMPLEMENTED):
 
 .PHONY: test-host-supervisor
 test-host-supervisor: ## Exercise host supervision over SPI on the synthesized core
-	fw/tests/run.sh
+	$(CTR) fw/tests/run.sh
+
+.PHONY: test-boost-loop
+test-boost-loop: ## Exercise the reference control loop over SPI through the switching plant
+	$(CTR) hil/model/tests/boost_loop/run.sh

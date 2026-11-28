@@ -191,3 +191,25 @@ simpoints:
     inputs: ["rtl/src/spi_slave/*", "rtl/tb/spi_slave/*", "rtl/regmap/gen/regmap_pkg.vhd"]
     set: full
     owner: blake
+
+  - id: fw.supervisor.spi
+    block: fw
+    req_ids: []
+    tool: ghdl-verilator
+    command: make -s test-host-supervisor
+    limits: {exit_only: true}
+    runtime_est: 4m
+    inputs: ["fw/**", "rtl/src/**", "rtl/regmap/gen/*", "Makefile"]
+    set: full
+    owner: blake
+
+  - id: hil.reference.boost_loop
+    block: model
+    req_ids: []
+    tool: ghdl-verilator
+    command: make -s test-boost-loop
+    limits: {exit_only: true}
+    runtime_est: 6m
+    inputs: ["hil/model/psumodel/*", "hil/model/tests/boost_loop/*", "hil/plant_rtl/buckboost_plant.vhd", "rtl/src/**", "rtl/regmap/gen/*", "Makefile"]
+    set: full
+    owner: blake

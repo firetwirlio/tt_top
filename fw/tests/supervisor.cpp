@@ -1,0 +1,200 @@
+#include "Vcore_top.h"
+#include "../supervisor.hpp"
+#include <cassert>
+#include <cstdio>
+
+using psu::Sensor;
+using psu::State;
+
+// Executes real 24-bit mode-0 SPI frames against the synthesized VHDL. GPIO
+// edge counting models a hardware capture unit clocked from the DUT clock.
+struct Board {
+    Vcore_top dut;
+    uint64_t tick = 0;
+    psu::Edge ext{}, sar{};
+    unsigned bit = 0;
+    uint32_t adc_word = 0;
+    uint16_t voltage = 0x300, current = 0xc00;
+    bool alternate = false, ack = true, held = false, capture_ext = true;
+    bool fail_current = false, inject_interrupt = false;
+    uint16_t sar_delay = 0;
+    unsigned ext_reads = 0;
+
+    Board() {
+        dut.ui_in = 0x52; dut.uio_in = 0; dut.ena = 1;
+        dut.clk = 0; dut.rst_n = 0; dut.sar_done = 0; dut.sar_data = 0x31;
+        dut.eval(); delay(8); dut.rst_n = 1; delay(6);
+    }
+    void pin(unsigned n, bool value) {
+        dut.ui_in = (dut.ui_in & ~(1u << n)) | (unsigned(value) << n);
+    }
+    void delay(unsigned n) {
+        while (n--) {
+            dut.clk = 0; dut.eval();
+            const auto old = dut.uo_out;
+            const bool was_high = dut.sar_clk;
+            dut.clk = 1; dut.eval(); ++tick;
+            if (dut.uo_out & 64) bit = 0;
+            if (!(dut.uo_out & 64) && (old & 32) && !(dut.uo_out & 32)) {
+                if (bit == 0) {
+                    adc_word = (uint32_t(voltage) << 16) | current;
+                    if (alternate) { uint16_t tmp=voltage; voltage=current; current=tmp; }
+                }
+                pin(3, (adc_word >> (31 - bit)) & 1);
+                bit = (bit + 1) % 32;
+            }
+            if (was_high && !dut.sar_clk && ack) sar_delay = 3;
+            if (sar_delay && --sar_delay == 0) dut.sar_done = 1;
+            if (dut.sar_clk || !ack) dut.sar_done = 0;
+            if (capture_ext && (dut.uio_out & 64)) ext = {ext.count + 1, tick};
+            if (dut.uio_out & 8) sar = {sar.count + 1, tick};
+            dut.eval();
+        }
+    }
+    uint64_t now() const { return tick; }
+    psu::Edge edge(Sensor s) const { return s == Sensor::external ? ext : sar; }
+    bool enabled() const { return (dut.uio_out & 0x80) != 0; }
+    void hold_off() { held = true; pin(6, false); dut.eval(); }
+    uint16_t frame(bool read_op, unsigned addr, uint16_t payload) {
+        uint32_t cmd = (uint32_t(read_op) << 23) | (addr << 16) | payload;
+        uint16_t rx = 0;
+        pin(1,false); delay(3);
+        for (int k = 23; k >= 0; --k) {
+            pin(2, (cmd >> k) & 1); delay(2);
+            if (k < 16) rx = (rx << 1) | (dut.uo_out & 1);
+            pin(0,true); delay(2); pin(0,false);
+        }
+        delay(3); pin(1,true); delay(5);
+        return rx;
+    }
+    bool write(uint8_t addr, uint16_t value) {
+        frame(false, addr, value);
+        return true;
+    }
+    bool read(uint8_t addr, uint16_t &value) {
+        if (addr == REG_EXT_I_ADDR && fail_current) return false;
+        value = frame(true, addr, 0);
+        if (addr == REG_EXT_V_ADDR) {
+            ++ext_reads;
+            if (inject_interrupt) { delay(351); inject_interrupt = false; }
+        }
+        return true;
+    }
+};
+
+using Driver = psu::Supervisor<Board>;
+const psu::Timing timing{250, 125, 0, true, 100};
+const psu::Limits limits{0xf00, 0xf00, 0x200, 0x300, 525};
+
+int main() {
+    {
+        Board b; Driver d(b);
+        assert(d.prepare(timing,limits));
+        b.alternate = true; b.delay(500);
+        for (int phase = 0; phase < 250; ++phase) {
+            b.delay(phase);
+            if (phase & 1) b.inject_interrupt = true;
+            psu::Pair p{1,2};
+            assert(d.read_external(p, 5500));
+            assert((p.voltage == 0x300 && p.current == 0xc00) ||
+                   (p.current == 0x300 && p.voltage == 0xc00));
+        }
+        assert(b.ext_reads > 250);
+        // Re-reading a recently completed but consumed generation must not deliver it again.
+        b.capture_ext = false;
+        psu::Pair already_read{185,186};
+        assert(!d.read_external(already_read, 8));
+        assert(already_read.voltage==185 && already_read.current==186);
+        b.capture_ext = true;
+        psu::Pair unchanged{17,27}; b.fail_current = true;
+        assert(!d.read_external(unchanged,5000));
+        assert(unchanged.voltage == 17 && unchanged.current == 27);
+        std::printf("coherent V/I: 250 clock offsets, 125 injected stalls; %u voltage reads\n",b.ext_reads);
+        uint16_t sar;
+        assert(d.read_sar(sar, 2000) && sar == (0x31 ^ 0x7f));
+        b.ack = false;
+        uint16_t duplicate=0xa55a;
+        assert(!d.read_sar(duplicate,8) && duplicate==0xa55a);
+        b.delay(2000);
+        assert(!d.read_sar(sar,800)); b.ack = true;
+        assert(d.read_sar(sar,2000));
+        std::puts("SAR: held DONE timed out during setup and conversion resumed");
+        uint32_t mv=0;
+        const psu::SarCalibration cal{50, 150, 2000, 7000};
+        assert(d.read_sar_millivolts(cal,mv,2500) && mv==3400);
+        b.fail_current = false;
+        assert(d.start(25000,5000));
+        b.ack=false; b.delay(1000);
+        assert(!d.read_sar(sar,1000) && b.held && d.state()==State::stopped);
+    }
+    {
+        Board b; Driver d(b);
+        b.voltage = 0;
+        assert(d.prepare(timing,limits) && d.start(18000,5000));
+        psu::Pair p;
+        for (int i=0; i<4; ++i) {
+            b.voltage = uint16_t(i * 0x80);
+            assert(d.service(p, 4000) && d.state() == State::rising);
+        }
+        b.voltage = 0x500; b.delay(600);
+        assert(d.service(p,4000) && d.state()==State::running);
+        assert(b.frame(true, REG_UVP_LIM_ADDR, 0) == limits.uvp);
+        b.voltage = 0x100; b.delay(900);
+        assert(b.frame(true,REG_STATUS_ADDR,0) & REG_STATUS_FAULT_UVP_MASK);
+        assert(!d.service(p,4000) && !b.enabled() && b.held);
+        assert(!d.start(18000,4000));
+        std::puts("startup: slow rise, UVP armed on threshold, undervoltage shutdown, no automatic restart");
+    }
+    {
+        Board b; Driver d(b); psu::Pair p;
+        b.voltage=0;
+        assert(d.prepare(timing,limits) && d.start(2400,4000));
+        while (d.service(p,4000)) {}
+        assert(d.state()==State::stopped && b.held && (b.dut.uo_out & 0x1e)==0);
+        b.delay(5); assert(!b.enabled());
+        std::puts("startup: stalled output reached deadline and asserted independent inhibit");
+    }
+    {
+        for (unsigned test=0; test<3; ++test) {
+            Board b; Driver d(b);
+            auto t=timing;
+            if (test==0) t.sample_point=t.period;
+            if (test==1) t.period=197;
+            if (test==2) t.min_acquisition=240;
+            assert(!d.prepare(t,limits) && b.held && !b.enabled());
+        }
+        Board b; Driver d(b);
+        assert(d.prepare(timing,limits) && d.start(25000,5000));
+        auto moved=timing; moved.sample_point=249;
+        assert(d.prepare(moved,limits) && !b.enabled());
+        moved.sample_point=0;
+        assert(d.prepare(moved,limits) && !b.enabled());
+        assert(d.start(25000,5000));
+        std::puts("timing: rejects invalid phase, short ADC frames and short acquisition; retiming gates off");
+    }
+    {
+        Board b; Driver d(b); psu::Pair p;
+        assert(d.prepare(timing,limits) && d.start(25000,5000));
+        assert(d.service(p,5000) && d.state()==State::running);
+        // Out-of-band programmer reproduces the silenced ADC while gates remain enabled.
+        b.write(REG_ADC_CFG_ADDR, 250);
+        b.delay(1250);
+        const auto before=b.ext.count;
+        assert(!d.service(p,600) && b.held && (b.dut.uo_out & 0x1e)==0);
+        assert(b.ext.count == before);
+        std::puts("missing external frames: fail-stop on next service, raw gates forced off");
+    }
+    {
+        assert(psu::valid_live_duties(245 * 16, 0, 250, 5, 5));
+        assert(!psu::valid_live_duties(245 * 16 + 1, 0, 250, 5, 5));
+        assert(!psu::valid_live_duties(0, 250 * 16, 250, 5, 5));
+        assert(!psu::valid_live_duties(0, 0, 250, 0, 5));
+        psu::SarCalibration c{50, 150, 2000, 7000};
+        uint32_t mv=0;
+        assert(c.millivolts(75,mv) && mv==3250);
+        assert(c.millivolts(150,mv) && mv==7000);
+        assert(!c.millivolts(0,mv));
+        c.high_code=c.low_code;
+        assert(!c.millivolts(c.low_code,mv));
+    }
+}

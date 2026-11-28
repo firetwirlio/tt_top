@@ -111,3 +111,7 @@ NOT_IMPLEMENTED := sim-rtl sim-hil sim-analog sim-corners gl-sim sta drc lvs pex
 .PHONY: $(NOT_IMPLEMENTED)
 $(NOT_IMPLEMENTED):
 	@echo "NOT IMPLEMENTED: $@" >&2; exit 1
+
+.PHONY: test-host-supervisor
+test-host-supervisor: ## Exercise host supervision over SPI on the synthesized core
+	fw/tests/run.sh

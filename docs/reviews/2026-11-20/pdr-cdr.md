@@ -317,7 +317,7 @@ dither gives 0.025 %.
 
 ## Register map
 
-As of rev 11-20. Round 3 (above) narrows WDOG_MAX and the three limits to bits 11:4, makes ADC_CFG.ch_en 1 bit and removes DBG_MUX (0x30): 17 registers.
+This historical table records the November 20 register map. [Round-three watchdog encoding and pin measurements](../../../fw/README.md#round-three-watchdog-encoding) give the present watchdog settings. Round 3 (above) narrows WDOG_MAX and the three limits to bits 11:4, makes ADC_CFG.ch_en 1 bit and removes DBG_MUX (0x30): 17 registers.
 
 The map drops from 29 to 18 registers. Every kept register keeps its address and bit positions.
 Every removed address reads 0 and ignores writes (REQ-regfile-10). Source: `rtl/regmap/regmap.yaml`,
@@ -377,11 +377,11 @@ firmware loop sits entirely upstream of them.
 | Setpoint <= OVP_LIM | was regfile VSET clamp | none in silicon now | **Moved to firmware**; OVP still trips |
 
 **What a firmware bug can still do.**
-- It can set any duty from 0 to 100 % on either leg. dpwm keeps dead time on every duty, so there is no shoot-through.
-- A 100 % boost duty holds Q3 on. gate_safety trips fault_wdog after WDOG_MAX clk (reset 4095 clk = 82 us at 50 MHz).
+- It can set any duty from 0 to 100 % on either leg. The interlock prevents simultaneous digital commands. Raw transitions between the continuous-drive endpoints can omit the programmed blanking.
+- A 100 % boost duty holds Q3 on. With the current 271-clock limit, gate_safety trips fault_wdog on the 272nd consecutive high clock.
 - OVP trips if Vout rises past OVP_LIM.
 
-Firmware should set WDOG_MAX to just over one period (about 260 clk) at start-up.
+At startup the host programs and checks WDOG_MAX before enabling. The default readback of 0x0100 gives a 271-clock limit for the 250-clock carrier.
 
 **What it cannot do.**
 - Turn both switches of a leg on.

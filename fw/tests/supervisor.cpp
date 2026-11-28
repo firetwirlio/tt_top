@@ -19,7 +19,7 @@ struct Board {
     bool fail_current = false, inject_interrupt = false, trip_on_current = false;
     int failed_write = -1, dropped_write = -1;
     uint16_t sar_delay = 0;
-    unsigned ext_reads = 0, cur_reads = 0;
+    unsigned ext_reads = 0, cur_reads = 0, q1_run = 0, longest_q1 = 0;
 
     Board() {
         dut.ui_in = 0x52; dut.uio_in = 0; dut.ena = 1;
@@ -35,6 +35,8 @@ struct Board {
             const auto old = dut.uo_out;
             const bool was_high = dut.sar_clk;
             dut.clk = 1; dut.eval(); ++tick;
+            q1_run = (dut.uo_out & 2) ? q1_run + 1 : 0;
+            if (q1_run > longest_q1) longest_q1 = q1_run;
             if (dut.uo_out & 64) bit = 0;
             if (!(dut.uo_out & 64) && (old & 32) && !(dut.uo_out & 32)) {
                 if (bit == 0) {
@@ -297,6 +299,26 @@ int main() {
         std::puts("transport overrun during V read: inhibit before I read");
     }
     {
+        Board b; Driver d(b);
+        assert(d.prepare(timing,limits) && d.start(25000,5000));
+        assert(d.set_duties(200 * 16, 187 * 16 + 8));
+        assert(!d.set_duties(200 * 16, 187 * 16 + 9) && b.held);
+        assert(b.frame(true, REG_DUTY_BOOST_ADDR, 0) == 187 * 16 + 8);
+    }
+    {
+        for (unsigned encoding : {0xf0, 0x100, 0x110, 0xff0}) {
+            Board test;
+            test.write(REG_WDOG_MAX_ADDR, encoding);
+            assert(test.frame(true, REG_WDOG_MAX_ADDR, 0) == encoding);
+            test.write(REG_DUTY_BUCK_ADDR, 250 * 16);  // Full on, bypassing host caps.
+            test.delay(500);
+            test.write(REG_LOCK_ADDR, REG_UNLOCK_KEY);
+            test.write(REG_CTRL_ADDR, REG_CTRL_ENABLE_MASK);
+            test.delay((encoding | 15) + 32);
+            assert(test.frame(true, REG_STATUS_ADDR, 0) == REG_STATUS_FAULT_WDOG_MASK);
+            assert(test.longest_q1 == (encoding | 15) + 1);
+            std::printf("WDOG_MAX 0x%03x, Q1 held high for %u clocks before trip\n", encoding, test.longest_q1);
+        }
         assert(psu::valid_live_duties(245 * 16, 0, 250, 5, 5));
         assert(!psu::valid_live_duties(245 * 16 + 1, 0, 250, 5, 5));
         assert(!psu::valid_live_duties(0, 250 * 16, 250, 5, 5));

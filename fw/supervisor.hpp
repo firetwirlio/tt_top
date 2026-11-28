@@ -38,7 +38,9 @@ inline bool valid_live_duties(uint16_t buck, uint16_t boost, uint16_t period,
     if (period == 0 || period > REG_PWM_PERIOD_PERIOD_MASK ||
         rise == 0 || rise > 31 || fall == 0 || fall > 31 || fall >= period) return false;
     const unsigned max_count = period - fall;
-    return (unsigned(buck) + 15) / 16 <= max_count &&
+    // Round-two firmware boost clamp, expressed in 10.4 command units (3/4 * 16).
+    return boost <= 12u * period &&
+           (unsigned(buck) + 15) / 16 <= max_count &&
            (unsigned(boost) + 15) / 16 <= max_count;
 }
 

@@ -19,6 +19,43 @@ python3 hil/model/first_numbers.py          # regenerate the report
 python3 hil/model/tests/test_model.py       # self-test
 ```
 
+## Firmware-loop reference
+
+The round-three controller keeps the independent 271-clock watchdog at its reset setting.
+The mapper caps Q1 at 95% in boost and adjusts Q3 so the ideal conversion ratio remains
+continuous at the buck–boost boundary. Each active duty leaves an integer low interval even on the
+round-up dither phase. The reference also respects the effective watchdog setting in
+`Timing.wdog_max`. Derive that field from the value actually programmed into the chip when testing
+a different watchdog limit.
+
+The model retains its baseline 15 V sensing scale. The voltage setpoint is capped at a reachable
+ADC code at or below the programmed overvoltage threshold, leaving at least one higher native
+code for fault detection. Round-three hardware trips above `OVP_LIM | 0xF`. For an 8-bit, 15 V
+sensor, the highest reachable code is 4080, the highest useful trip threshold is 4079 and the
+maximum regulation target is 4064 (14.883 V). Set `Scenario.ovp_write` to use a lower programmed
+limit. If omitted, the model assumes the highest usable trip threshold. A threshold that a
+saturated ADC cannot exceed raises a configuration error. Real firmware must program the
+threshold and calibrate its board input. This reference simulation does not implement the
+external protection circuit.
+
+Run the pin-connected regression from the repository root with GHDL, Verilator, a C++ compiler
+and Python 3/NumPy available:
+
+```sh
+hil/model/tests/boost_loop/run.sh
+```
+
+The Python reference controller supplies both duty words over simulated host SPI. The core's
+four gate outputs drive the FPGA plant, which feeds a simulated 12-bit external ADC back over
+its serial pins. This bench uses a 16.5 V/4 A external sensor model to keep a 15 V target in
+range. It runs at 20 and 10 kHz, enters boost from startup, applies a 10% to 90% load step and
+returns to buck. The bench observes STATUS, Q1 high time and mean output at both operating
+points. With the baseline gains at 20 and 10 kHz, the respective boost means were 15.019 and
+15.020 V, and the return-to-buck means were 11.999 and 11.999 V. The longest Q1 interval was
+233 clocks at either rate. The baseline 10% to 90% load dips were 2.448 V and 2.505 V. These
+results apply to the simulated plant and ADC. The onboard divider and host latency require
+measurements on the intended board.
+
 ## First numbers (2026-10-28), answers to plan-revA "HIL must answer"
 
 Model limits: synchronous CCM only, ideal sense front end, instantaneous ADC sampling, losses limited to DCR and dead-time diode drops. Planning numbers; HIL confirms them.
@@ -36,6 +73,6 @@ Model limits: synchronous CCM only, ideal sense front end, instantaneous ADC sam
 
 ## Found while modelling (need a decision)
 
-1. **Sense full scale = max Vout makes OVP blind and winds up the loop.** With VSET 15 V and a 15 V full-scale 8-bit sense, the top code is 14.94 V. The error never reaches zero, and over 100 ms the output climbs to 18.1 V at max duty. The digital OVP limit can't see it either (same saturated code). With 16.5 V full scale it regulates at 15.00 V. Options: sense full scale ~16.5-18 V (power-system.md), plus clamping VSET <= OVP_LIM < max code in RTL.
+1. **Historical baseline, before the host setpoint ceiling above.** With VSET 15 V and a 15 V full-scale 8-bit sense, the top code is 14.94 V. The error never reaches zero, and over 100 ms the output climbs to 18.1 V at max duty. The digital OVP limit can't see it either (same saturated code). With 16.5 V full scale it regulates at 15.00 V. Options: sense full scale ~16.5-18 V (power-system.md), plus clamping VSET <= OVP_LIM < max code in RTL.
 2. **Vin changes are tracked slowly.** A 0.5 V/ms Vin ramp (20 -> 5 -> 20 V) gives up to 3.4 V of output error; the integral-dominated loop is too slow for line steps. USB-PD contract changes slew faster than this. Options: firmware disables or lowers the output during a contract change, gain scheduling or feedforward on Vin (needs a Vin reading), or accept it for the demo.
 3. **ISET normalization.** CC tuning reuses the CV gains for now. Tune it on its own before the 11-08 gate.

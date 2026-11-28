@@ -23,13 +23,21 @@ For comparability the four rows above use the reset OVP limit, which cannot trip
 
 A second run writes OVP_LIM = 0xF70 over SPI before enabling. The effective limit is 0xF7F, so the first over-limit code is 3968 (15.984375 V at the ideal 16.5 V range). This is a reachable test threshold. The board OVP setting and divider tolerances still need an owner decision.
 
-With 175 units/A both rates remained enabled through boost startup and the 30 ms load increase. At 50 ms the fixture starts slewing the input from 5 V to 20 V, requests 12 V and changes the load conductance for the final buck operating point. At **50.431 ms both runs had shut down with STATUS = 0x0002 (OVP)**, host update 1008 at K=10 and 504 at K=20. With 210 units/A, K=20 already shut down with the same OVP bit at 30.531 ms, just after the load step. The ordinary watchdog and plant overlap checks stayed in the signal path. A settled-voltage pass with the default OVP could not distinguish these cases.
+With 175 units/A both rates remained enabled through boost startup and the 30 ms load increase. At 50 ms the fixture begins a 10 ms slew from 5 V to 20 V, requests 12 V and switches to the final buck load (conductance 2.7/12 S). All three changes contribute to this scenario. The following times use the simulator clock from reset. The event is the **physical fault_n falling edge**, followed by a 2 ms observation after the host detects shutdown. Each trip set only STATUS bit 1 (OVP).
 
-The 175 setting is a candidate for further **boost load-step** testing. It fails the complete protected transition. Resolve how firmware and the input PD controller coordinate setpoint ramp, load and line changes; measure and inspect the voltage peak on separately varied transitions. Keep the OVP enabled during qualification.
+| CV trim | K | Event | Fault time | Vout at fault | Peak after shutdown |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 175 units/A | 10 | Return transition | 50.391690 ms | 16.356 V | 18.107 V |
+| 175 units/A | 20 | Return transition | 50.406690 ms | 16.407 V | 18.136 V |
+| 210 units/A | 20 | Boost load step | 30.501690 ms | 16.081 V | 16.196 V |
+
+The host observed the return shutdown at updates 1008 and 504. The 210-unit positive control tripped at update 305. Both examples show why an unreachable reset threshold masks excursions. Gate shutdown stops active switching; the simulated output continues to rise briefly. These are fixed-point plant voltages. A physical prototype needs independent measurements of gate-driver delay, inductive current and output voltage, including behavior after shutdown.
+
+**Interrupted return comparison.** The test host uses the known source-change schedule. Immediately before the slew it clears CTRL.enable and both duties through SPI, keeps the gates disabled for the 10 ms slew, resets its PI state and mapping, then performs a fresh unlock, enable and soft start to 12 V. This option uses the existing register interface. It supplies no Vin measurement or PD handshake. With the same 0xF70 OVP the minimum output during the interruption was 0.00024 V at both rates. The final 12 V mean was 11.996 V at both rates, and STATUS stayed zero. While protection was active the prior boost load step gave 1.823/2.150 V dips, 1.660/1.695 ms settling, 14.985/14.989 V terminal means and 15.691/15.911 V peaks (K=10/20). The interruption is only appropriate for an application that can drop its output. Continuous regulation through this transition remains unresolved.
 
 ## Reproduction
 
-From the repository root, set GHDL and VERILATOR if those binaries are outside PATH and select a Python with NumPy. Use the boost-loop build, then run the qualification. The baseline qualification exits nonzero when a proposed target is missed. The protected repetitions below also exit nonzero when the controller shuts down. Use one cadence per protected reproduction to observe both faults.
+From the repository root, set GHDL and VERILATOR if those binaries are outside PATH and select a Python with NumPy. Use the boost-loop build, then run the qualification. The baseline qualification exits nonzero when a proposed target is missed. The expected-fault controls pass only when the selected phase ends with exactly an OVP fault. Omitting the expectation makes a shutdown fail qualification.
 
 ```sh
 OUT=/tmp/boost-build bash hil/model/tests/boost_loop/run.sh
@@ -37,9 +45,11 @@ python3 hil/model/qualify_boost.py /tmp/boost-build/obj/Vtb_boost_loop
 python3 hil/model/qualify_boost.py /tmp/boost-build/obj/Vtb_boost_loop \
   --kp 12 --ki 4 --load-feedforward 175
 python3 hil/model/qualify_boost.py /tmp/boost-build/obj/Vtb_boost_loop \
-  --kp 12 --ki 4 --load-feedforward 175 --ovp-write 0xf70 --cadence 10
+  --kp 12 --ki 4 --load-feedforward 175 --ovp-write 0xf70 --expect-ovp return
 python3 hil/model/qualify_boost.py /tmp/boost-build/obj/Vtb_boost_loop \
-  --kp 12 --ki 4 --load-feedforward 175 --ovp-write 0xf70 --cadence 20
+  --kp 12 --ki 4 --load-feedforward 210 --ovp-write 0xf70 --cadence 20 --expect-ovp load
+python3 hil/model/qualify_boost.py /tmp/boost-build/obj/Vtb_boost_loop \
+  --kp 12 --ki 4 --load-feedforward 175 --ovp-write 0xf70 --pause-line
 python3 hil/model/tests/test_cv_trim.py
 ```
 

@@ -49,8 +49,18 @@ def main():
                    help="program this reachable OVP_LIM value over SPI before enabling")
     p.add_argument("--cadence", nargs="+", type=int, choices=(10, 20), default=(10, 20),
                    help="PWM periods per host update (default: both)")
+    p.add_argument("--expect-ovp", choices=("load", "return"),
+                   help="check that the selected phase ends in a hardware OVP shutdown")
+    p.add_argument("--pause-line", action="store_true",
+                   help="run a separate test with gates disabled during the scripted input slew")
     args = p.parse_args()
     sim_args = ["+qualify"]
+    if args.expect_ovp:
+        if args.ovp_write is None:
+            p.error("--expect-ovp requires a programmed threshold")
+        sim_args.append(f"+expect_ovp={args.expect_ovp}")
+    if args.pause_line:
+        sim_args.append("+pause_line")
     if args.ovp_write is not None:
         sensor = AdcModel(Adc(bits=12, v_fs=16.5, i_fs=4.0))
         ceiling = sensor.voltage_setpoint_ceiling(args.ovp_write)
@@ -73,6 +83,12 @@ def main():
             report_line=records.append, v_gains=trial_gains, boost_trim=boost_trim)
         if len(records) != 1:
             raise RuntimeError("expected exactly one physical-voltage qualification report")
+        if args.expect_ovp:
+            fields = records[0].split()
+            if fields[:2] != ["EXPECTED_OVP", args.expect_ovp]:
+                raise RuntimeError(f"expected {args.expect_ovp} OVP shutdown, got {records[0]!r}")
+            print(f"@@CHECK fw.boost.k{cadence}.expected_{args.expect_ovp}_ovp PASS")
+            continue
         response = Response.from_report(records[0])
         checks = response.checks()
         print(f"K={cadence} terminal_mean={response.settled_mean:.3f} V "

@@ -14,6 +14,16 @@
 
 [Release owner's route and precheck report](release-readiness.md) · [November 27 remediation and original experiments](../2026-11-27/remediation.md) · [Controller PR](https://github.com/firetwirlio/tt_top/pull/46) · [SAR schematic PR](https://github.com/firetwirlio/tt_top/pull/45) · [Submission PR](https://github.com/firetwirlio/CDBN-TTO-SKY26D-analog/pull/2)
 
+## Disposition at a glance
+
+| Priority | Fixed at the stated interface | Partial | Open | Total |
+|---|---:|---:|---:|---:|
+| P0 | 2 | 3 | 2 | 7 |
+| P1 | 22 | 8 | 4 | 34 |
+| P2 | 4 | 3 | 1 | 8 |
+
+The two P0 fixes cover reference-controller boost drive and host enable after an independent ASIC reset. The five remaining P0s are **REL-01** (release layout), **PHY-01** (slow-corner slew), **PWR-02** (endpoint commutation), **ADC-01** (loss of sensing under raw configuration), and **ANA-01** (analog extraction signoff). Each row below identifies the evidence still needed.
+
 ## Previously reported findings
 
 The status below applies to the reviewed PRs. **Fixed** identifies the specific interface at which the repair was verified. **Partial** identifies a demonstrated improvement and a remaining acceptance condition. **Open** identifies a reproducible failure, missing artifact or outstanding physical decision.
@@ -57,7 +67,7 @@ The status below applies to the reviewed PRs. **Fixed** identifies the specific 
 
 | ID | Priority | Disposition | Failure, repair and verification |
 |---|---|---|---|
-| ANA-07 | P1 | Open | At the slow process corner, 100 °C and 1.60 V supply, a 0.70 V input following 1.60 V yielded code 169 while 1.45 V yielded 162. Gear and trapezoidal integration returned identical codes at all seven points. At nominal voltage and temperature the corresponding codes were 85 and 151. The observed low-rail data lag also exceeded the previously proposed 1 ns envelope. Establish the qualified rail, input history and physical source range before using the SAR for feedback. |
+| ANA-07 | P1 | Open | At the slow process corner, 100 °C and 1.60 V supply, a 0.70 V input following 1.60 V yielded code 169 while 1.45 V yielded 162. Gear and trapezoidal integration returned identical codes at all seven points. At nominal supply and temperature the corresponding codes were 85 and 151. The preceding 1.60 V input exceeds the intended 1.45 V board ceiling. The observed low-rail data lag also exceeded the previously proposed 1 ns envelope. Establish the qualified rail, input history and physical source range before using the SAR for feedback. |
 | PHY-07 | P1 | Fixed in timing report | The shutdown-path report returned success even with negative slack on 16 paths. A tightened 0.1 ns budget now fails and identifies the paths. Physical closure still requires extracted routing delays and board loads. |
 | FW-08 | P0 | Fixed in reference host | An ASIC reset with the MCU still running could clear the programmed limits between prepare and enable. With healthy ADC frames the old startup returned success with OVP and OCP at reset, outside the reachable digital trip range. The host now checks the programmed nondefault OVP value after writing the one-shot unlock key. A subsequent reset clears that key. Five startup injection points plus resets while rising and running exercised the failure and lockout paths. |
 | FW-06 | P1 | Fixed in reference host | A previous host left DEADTIME at zero and the watchdog at 4,095 clocks. Takeover enabled those settings. Startup now programs and verifies the selected gate timing while disabled. Live writes enforce the watchdog, dither margin and 75% boost ceiling. Readback and dropped-write tests cover both independent duty writes. |
@@ -114,6 +124,8 @@ python3 scripts/tests/test_lint.py
 python3 analog/sim/sar/test_replay.py
 make sar-pex
 ```
+
+Local project entry points passed six of seven quick points and twelve of 27 full points. Missing Vivado executables prevented native FPGA/contract simulation and lint. The pinned LibreLane/PDK environment and routed artifacts were unavailable for harden and final precheck. No build-server status was present on the refreshed private PR at review time. The portable suites above supply additional functional evidence.
 
 The last command characterizes the extracted macro. A failing physical corner is an audit result. Preserve the measured CSV and solver settings with the result. The unit tests and synthetic packaging fixtures exercise failure detection; they cannot supply a production layout artifact. [Mapped timing and geometry replay](physical-verification.md) · [Analog extraction procedure](../../../analog/sim/sar/README.md)
 

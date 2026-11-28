@@ -134,6 +134,17 @@ simpoints:
     set: full
     owner: blake
 
+  - id: hil.sar_model.sim
+    block: hil_sar_model
+    req_ids: []
+    tool: xsim
+    command: fpga/hil/tb/run_sar_model_tb.sh
+    limits: {}
+    runtime_est: 30s
+    inputs: ["fpga/hil/sar_model.vhd", "fpga/hil/tb/tb_sar_model.sv", "fpga/hil/tb/run_sar_model_tb.sh"]
+    set: full
+    owner: blake
+
   - id: rtl.dpwm.contract
     block: dpwm
     req_ids: [REQ-dpwm-01, REQ-dpwm-02, REQ-dpwm-03, REQ-dpwm-04, REQ-dpwm-05, REQ-dpwm-06, REQ-dpwm-07, REQ-dpwm-08, REQ-dpwm-09]

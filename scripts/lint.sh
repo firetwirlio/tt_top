@@ -24,7 +24,6 @@ WORK="build/lint-$SCOPE"
 rm -rf "$WORK"
 mkdir -p "$WORK"
 
-files() { git ls-files --cached --others --exclude-standard -- "$@" | grep -v -E '^(tt|ip)/' || true; }
 report() { if [ "$2" -eq 0 ]; then echo "PASS  $1"; else echo "FAIL  $1"; FAILS=$((FAILS + 1)); fi; }
 need() {
     if command -v "$1" >/dev/null 2>&1; then return 0; fi
@@ -33,25 +32,42 @@ need() {
     return 1
 }
 
-# FPGA-only VHDL under fpga/ may use Xilinx primitives (unisim), which GHDL doesn't have.
-mapfile -t vhdl < <(files '*.vhd' '*.vhdl' | grep -v '^fpga/' || true)
-mapfile -t vhdl_fpga < <(files 'fpga/*.vhd' 'fpga/*.vhdl')
+# macOS ships Bash 3.2 without mapfile. Read Git's NUL-delimited inventory
+# once so enumeration errors are fatal and spaces in paths are preserved.
+vhdl=(); vhdl_fpga=(); sv=(); py=(); sh=(); tcl=()
+if ! git ls-files --cached --others --exclude-standard -z > "$WORK/files"; then
+    echo "lint: cannot enumerate source files" >&2
+    exit 1
+fi
+while IFS= read -r -d '' path; do
+    case "$path" in
+        tt/*|ip/*) ;;
+        fpga/*.vhd|fpga/*.vhdl) vhdl_fpga+=("$path") ;;
+        *.vhd|*.vhdl) vhdl+=("$path") ;;
+        *.sv|*.svh) sv+=("$path") ;;
+        *.py) py+=("$path") ;;
+        *.sh|.githooks/*) sh+=("$path") ;;
+        *.tcl) tcl+=("$path") ;;
+    esac
+done < "$WORK/files"
 
 # VHDL: analyze repeatedly until nothing new succeeds, so file order doesn't matter.
 if want container && [ "${#vhdl[@]}" -gt 0 ] && need ghdl "VHDL analyze"; then
     pending=("${vhdl[@]}")
+    rc=0
     while :; do
         left=()
         for f in "${pending[@]}"; do
             ghdl -a --std=08 --workdir="$WORK" "$f" 2>"$WORK/last.err" || left+=("$f")
         done
-        [ "${#left[@]}" -eq "${#pending[@]}" ] && break
+        [ "${#left[@]}" -eq 0 ] && break
+        if [ "${#left[@]}" -eq "${#pending[@]}" ]; then
+            for f in "${left[@]}"; do
+                ghdl -a --std=08 --workdir="$WORK" "$f" || rc=1
+            done
+            break
+        fi
         pending=("${left[@]}")
-        [ "${#pending[@]}" -eq 0 ] && break
-    done
-    rc=0
-    for f in "${pending[@]}"; do
-        ghdl -a --std=08 --workdir="$WORK" "$f" || rc=1
     done
     report "VHDL analyze (${#vhdl[@]} files)" "$rc"
 fi
@@ -60,31 +76,32 @@ fi
 # too, because FPGA tops instantiate it (e.g. the HIL plant).
 if want host && [ "${#vhdl_fpga[@]}" -gt 0 ] \
         && need xvhdl "FPGA VHDL analyze" "source Vivado settings64.sh"; then
-    pending=("${vhdl_fpga[@]}" "${vhdl[@]}")
+    pending=("${vhdl_fpga[@]}")
+    if [ "${#vhdl[@]}" -gt 0 ]; then pending+=("${vhdl[@]}"); fi
+    rc=0
     while :; do
         left=()
         for f in "${pending[@]}"; do
             (cd "$WORK" && xvhdl --2008 --nolog "$OLDPWD/$f" >/dev/null 2>&1) || left+=("$f")
         done
-        [ "${#left[@]}" -eq "${#pending[@]}" ] && break
+        [ "${#left[@]}" -eq 0 ] && break
+        if [ "${#left[@]}" -eq "${#pending[@]}" ]; then
+            for f in "${left[@]}"; do
+                (cd "$WORK" && xvhdl --2008 --nolog "$OLDPWD/$f") || rc=1
+            done
+            break
+        fi
         pending=("${left[@]}")
-        [ "${#pending[@]}" -eq 0 ] && break
-    done
-    rc=0
-    for f in "${pending[@]}"; do
-        (cd "$WORK" && xvhdl --2008 --nolog "$OLDPWD/$f") || rc=1
     done
     report "FPGA VHDL analyze (${#vhdl_fpga[@]} files + ${#vhdl[@]} dependencies)" "$rc"
 fi
 
 # SystemVerilog testbenches: parse with xvlog (Vivado). Compiled per file, no elaboration.
-mapfile -t sv < <(files '*.sv' '*.svh')
 if want host && [ "${#sv[@]}" -gt 0 ] && need xvlog "SV parse" "source Vivado settings64.sh"; then
     (cd "$WORK" && xvlog --sv --nolog "${sv[@]/#/$OLDPWD/}" >/dev/null)
     report "SV parse (${#sv[@]} files)" $?
 fi
 
-mapfile -t py < <(files '*.py')
 if want container && [ "${#py[@]}" -gt 0 ]; then
     python3 - "${py[@]}" <<'EOF'
 import sys
@@ -100,7 +117,6 @@ EOF
     report "Python compile (${#py[@]} files)" $?
 fi
 
-mapfile -t sh < <(files '*.sh' '.githooks/*')
 if want container && [ "${#sh[@]}" -gt 0 ]; then
     rc=0
     for f in "${sh[@]}"; do bash -n "$f" || rc=1; done
@@ -108,7 +124,6 @@ if want container && [ "${#sh[@]}" -gt 0 ]; then
     report "shell syntax (${#sh[@]} files)" "$rc"
 fi
 
-mapfile -t tcl < <(files '*.tcl')
 if want container && [ "${#tcl[@]}" -gt 0 ]; then
     if command -v tclsh >/dev/null 2>&1; then
         rc=0

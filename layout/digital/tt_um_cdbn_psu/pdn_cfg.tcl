@@ -8,8 +8,9 @@
 #     stripe also feeds the std-cell rails in the strip above the macro (y 211-225.76).
 #   - The other pairs cover the digital region x 190-332 at the TT pitch (38.87 um).
 # No macro grid is defined, so pdngen adds nothing else over the analog block.
-# Offsets are stripe CENTRES, in x from the core area's left edge, which is the die's left edge
-# (LEFT_MARGIN_MULT 0). Pair 1: VDPWR centre 155.5 (x 154-157), VGND centre 161.5 (x 160-163).
+# Offsets are stripe CENTRES, in x from the core area's left edge
+# (LEFT_MARGIN_MULT 1: the core starts at x 0.46, where u_sar sits). Pair 1, on the SAR strips:
+# VDPWR x 154.46-157.46 (centre 155.96), VGND x 160.46-163.46 (centre 161.96).
 
 source $::env(SCRIPTS_DIR)/openroad/common/io.tcl
 source $::env(SCRIPTS_DIR)/openroad/common/set_global_connections.tcl
@@ -99,8 +100,8 @@ if { [info commands cdbn_pdngen_orig] == "" } {
     rename pdngen cdbn_pdngen_orig
     proc pdngen {args} {
         cdbn_pdngen_orig {*}$args
-        cdbn_full_height $::env(VDD_NET) 154000 157000
-        cdbn_full_height $::env(GND_NET) 160000 163000
+        cdbn_full_height $::env(VDD_NET) 154460 157460
+        cdbn_full_height $::env(GND_NET) 160460 163460
     }
 }
 

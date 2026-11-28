@@ -7,7 +7,7 @@ Answers the plan's "HIL must answer" questions as far as a model can:
   E1  SAR bits x dither: limit cycle and steady-state error, per mode
   E2  Control latency (conversion time + MAC time): stability, per mode
   E3  PI vs PID in buck: load-step dip (is a D term needed?)
-  E4  CV -> CC crossover: current regulation and overshoot
+  E4  Firmware CC (silicon is CV-only): current hold and load-step reaction
   E5  Vin sweep 5 -> 20 -> 5 V at 12 V out: mode transitions
   E6  Fixed-point ranges: gain codes, integrator and output widths
 Writes first-numbers.md and first-numbers.json.
@@ -25,6 +25,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from psumodel import gains  # noqa: E402
 from psumodel.design import (MODES, OP_POINTS, STEP_AT, STEP_BACK, load_step_scenario,  # noqa: E402
                              metrics, tune)
+from psumodel.firmware import FirmwareCc  # noqa: E402
 from psumodel.params import Adc, Controller, Gains, Plant, Timing  # noqa: E402
 from psumodel.sim import Scenario, Simulator  # noqa: E402
 
@@ -32,6 +33,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 
 
 def base_controller():
+    """The silicon controller: CV-only (Controller.cv_only defaults to True). The I gains are
+    only used by E4's legacy comparison row."""
     return Controller(v_gains=dict(gains.V_GAINS), i_gains=dict(gains.I_GAINS))
 
 
@@ -75,24 +78,57 @@ def e3_pid(ctrl):
     return rows
 
 
-def e4_cc(ctrl):
-    """Buck 20 V in, VSET 12 V, ISET 2 A. Load 12 ohm (1 A, CV) -> 3 ohm (CC at 2 A, ~6 V) -> 12 ohm."""
-    n, on, off = 8000, 4000, 6000
-    s = Scenario(periods=n, vin=20.0, vset=12.0, iset=2.0,
-                 r_load=lambda k: 3.0 if on <= k < off else 12.0)
-    tr = Simulator(ctrl).run(s)
-    cc = tr.iout[on + 400:off]
-    v_back = tr.vout[off + 1500:]
+E4_N, E4_ON, E4_OFF = 8000, 4000, 6000
+E4_ILIM = 2.0
+
+
+def _e4_run(ctrl, firmware=None, vset=12.0, r_heavy=3.0):
+    """Buck 20 V in, VSET 12 V, limit 2 A. Load 12 ohm (1 A, CV) -> r_heavy -> 12 ohm."""
+    s = Scenario(periods=E4_N, vin=20.0, vset=vset, iset=E4_ILIM, firmware=firmware,
+                 r_load=lambda k: r_heavy if E4_ON <= k < E4_OFF else 12.0)
+    return Simulator(ctrl).run(s)
+
+
+def _e4_row(tr, label, lim=E4_ILIM, vfinal=6.0):
+    on, off, ms = E4_ON, E4_OFF, tr.tsw * 1e3
+    i, v = tr.iout, tr.vout
+    over = np.nonzero(i[on:off] > 1.1 * lim)[0]
+    end = i[off - 200:off]          # last 1 ms of the overload
+    v_back = v[off + 1500:]
     return {
-        "cc_engaged": bool(tr.cc[on + 400:off].mean() > 0.9),
-        "i_reg_mean": round(float(cc.mean()), 4),
-        "i_reg_pp": round(float(np.ptp(cc)), 4),
-        "i_peak_after_step": round(float(tr.iout[on:on + 400].max()), 3),
-        "v_cc": round(float(tr.vout[on + 400:off].mean()), 3),
-        "v_overshoot_on_release": round(float(tr.vout[off:].max() - 12.0), 3),
+        "case": label,
+        "i_peak": round(float(i[on:off].max()), 2),
+        "t_10pct_ms": round(float((over[-1] + 1) * ms if len(over) else 0.0), 2),
+        "i_min": round(float(i[on + 5:off].min()), 3),
+        "i_end_mean": round(float(end.mean()), 3),
+        "i_end_pp": round(float(np.ptp(end)), 3),
+        "v_cc": round(float(v[off - 200:off].mean()), 2),
+        "v_overshoot_on_release": round(float(v[off:].max() - 12.0), 3),
         "v_back_mean": round(float(v_back.mean()), 3),
-        "cv_restored": bool(tr.cc[off + 1500:].mean() < 0.1),
     }
+
+
+def e4_cc(ctrl):
+    """Constant current in firmware (silicon is CV-only, D-20261118-area-cuts).
+
+    Rows: firmware CC ("ratio" and "int" laws, polls every 5/10/20 periods); the CV loop's own
+    response to an ideal VSET step 12 -> 6 V (the bound for any VSET-based CC); and the removed
+    silicon CC loop (legacy cv_only = False) for comparison."""
+    rows = []
+    for law in ("ratio", "int"):
+        for poll in (5, 10, 20):
+            fw = FirmwareCc(ilim=E4_ILIM, poll=poll, law=law)
+            rows.append(_e4_row(_e4_run(ctrl, fw), f"fw {law}, poll {poll}"))
+    # Smaller overload, default firmware: 6 ohm (2 A) -> 4 ohm (3 A at 12 V; CC at 8 V).
+    s = Scenario(periods=E4_N, vin=20.0, vset=12.0, firmware=FirmwareCc(ilim=E4_ILIM),
+                 r_load=lambda k: 4.0 if E4_ON <= k < E4_OFF else 6.0)
+    rows.append(_e4_row(Simulator(ctrl).run(s), "fw ratio, poll 10, 6 -> 4 ohm"))
+    # Bound: the CV loop following an instant VSET write to 6 V into 3 ohm.
+    bound = _e4_run(ctrl, vset=lambda k: 6.0 if E4_ON <= k < E4_OFF else 12.0)
+    rows.append(_e4_row(bound, "bound: VSET 12 -> 6 V at the step"))
+    legacy = replace(ctrl, cv_only=False)
+    rows.append(_e4_row(_e4_run(legacy), "removed silicon CC (legacy)"))
+    return rows
 
 
 def e5_vin_sweep(ctrl):
@@ -117,7 +153,7 @@ def e5_vin_sweep(ctrl):
 
 def e6_ranges(ctrl, traces):
     f = ctrl.fmt
-    codes = [g for d in (ctrl.v_gains, ctrl.i_gains) for g in d.values()]
+    codes = list(ctrl.v_gains.values())     # CV-only silicon: no I gains
     u_max = max(int(tr.u.max()) for tr in traces)
     return {
         "kp_shift": f.kp_shift, "ki_shift": f.ki_shift, "gain_bits": f.gain_bits,
@@ -147,7 +183,7 @@ def report(res, ctrl, elapsed):
         f"Generated by `hil/model/first_numbers.py` in {elapsed:.0f} s. Model: switched 4-switch buck-boost "
         f"(L {p.L*1e6:.0f} uH, C {p.C*1e6:.0f} uF, ESR {p.esr*1e3:.0f} mohm, DCR+Ron {p.rl*1e3:.0f} mohm, "
         f"body diodes {p.vd} V), {t.fclk/1e6:.0f} MHz clock, {t.period} counts/period, dead time "
-        f"{t.dt_rise}/{t.dt_fall} clk, fixed-point PI per loop. Load step 10 -> 90 % at "
+        f"{t.dt_rise}/{t.dt_fall} clk, CV-only fixed-point PI (cv_cc contract, 11-18). Load step 10 -> 90 % at "
         f"{STEP_AT*t.tsw*1e3:.0f} ms, back at {STEP_BACK*t.tsw*1e3:.0f} ms. Delay counts from the "
         "period the sample is taken in: 2 = the new duty applies one full period after the sample's period.",
         "",
@@ -181,9 +217,17 @@ def report(res, ctrl, elapsed):
         "",
         fmt_table(e3, ["kp", "ki", "kd", "stable", "dip", "peak", "settle_ms", "lc_pp"]),
         "",
-        "## E4: CV -> CC crossover (20 V in, VSET 12 V, ISET 2 A, 12 ohm -> 3 ohm -> 12 ohm)",
+        "## E4: firmware CC (20 V in, VSET 12 V, limit 2 A, 12 ohm -> 3 ohm at 20 ms -> 12 ohm at 30 ms)",
         "",
-        fmt_table([res["e4"]], list(res["e4"])),
+        "Silicon is CV-only (D-20261118-area-cuts). Firmware reads the external 12-bit ADC every "
+        "`poll` periods (value 2 periods old, VSET written 3 periods after the read) and lowers VSET "
+        "(psumodel/firmware.py). t_10pct_ms = time after the step until Iout stays <= 1.1 x limit; "
+        "i_end = the last 1 ms of the overload. The bound row is the CV loop alone following an "
+        "instant VSET write to the CC voltage, so no VSET-based CC can settle faster. The last row is "
+        "the removed silicon CC loop. The ext ADC full scale is 3 A, so the firmware sees at most 3 A "
+        "during the 4 A transient.",
+        "",
+        fmt_table(res["e4"], list(res["e4"][0])),
         "",
         "## E5: Vin sweep 20 -> 5 -> 20 V at 12 V / 2 A (60 ms)",
         "",

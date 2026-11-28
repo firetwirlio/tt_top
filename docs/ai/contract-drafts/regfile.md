@@ -15,7 +15,7 @@ Register storage and access rules for the 16-bit map. Generated constants in `wo
 | period_end | in | 1 | One-clk strobe at the PWM period boundary (from dpwm) |
 | status_flags | in | 16 | Latched fault flags from their owners (gate_safety, protect), at the STATUS W1C bit positions. The regfile stores no copy. |
 | status_live | in | 16 | Live values of STATUS RO bits |
-| `<reg>_<field>` (RO) | in | field width | One input per field of every RO register except ID and STATUS, for example `adc_v_code`, `duty_act_integer`, `raw_in_ocp_n`, `puf_resp_resp` |
+| `<reg>_<field>` (RO) | in | field width | One input per field of every RO register except ID and STATUS, for example `adc_v_code`, `duty_act_integer`, `raw_in_ocp_n`, `sar_v_code` |
 | `<reg>_<field>` (RW) | out | field width | One output per field of every RW register: the applied copy for shadow registers. `vset_code` is the clamped value min(VSET, OVP_LIM) (REQ-11). Examples: `pwm_period_period`, `duty_buck_integer`, `deadtime_rise` |
 | enabled | out | 1 | CTRL.enable, accepted only after the unlock key |
 | clear_strobes | out | 16 | One-clk strobe per STATUS bit written 1 |

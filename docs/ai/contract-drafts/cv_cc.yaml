@@ -8,6 +8,7 @@ sources:
   - hil/model/psumodel/controller.py
   - hil/model/psumodel/params.py
   - docs/decisions/D-20261117-vset-clamp.md
+  - docs/decisions/D-20261118-area-cuts.md
 interface:
   clock: clk
   reset: {name: rst_n, active: low, style: async-assert sync-release}
@@ -21,38 +22,36 @@ interface:
     acc_bits: 26
     int_clamp: "2 * INT_LIMIT (u-LSB)"
     gain_boost: "[1:0] KP left shift, [5:4] KI right shift, mode 3 only"
-    tie: cv
+    loops: 1
+    mac_passes: "KP*e then KI*e"
+    model_cc_disable: "iset=4095, i_gains=Gains(kp=1<<16, ki=0) every mode, step(adc_v, 0, mode)"
   ports:
     - {name: clk, dir: in, width: 1}
     - {name: rst_n, dir: in, width: 1}
     - {name: run, dir: in, width: 1}
     - {name: pair_valid, dir: in, width: 1}
     - {name: adc_v, dir: in, width: 12}
-    - {name: adc_i, dir: in, width: 12}
     - {name: vset, dir: in, width: 12}
-    - {name: iset, dir: in, width: 12}
     - {name: kp_v, dir: in, width: 8}
     - {name: ki_v, dir: in, width: 8}
-    - {name: kp_i, dir: in, width: 8}
-    - {name: ki_i, dir: in, width: 8}
     - {name: gain_boost, dir: in, width: 8}
     - {name: int_limit, dir: in, width: 12}
     - {name: ss_rate, dir: in, width: 8}
     - {name: mode, dir: in, width: 2}
     - {name: u, dir: out, width: 13}
     - {name: u_valid, dir: out, width: 1}
-    - {name: cc_active, dir: out, width: 1}
     - {name: ss_done, dir: out, width: 1}
-  regmap_fields: [VSET.code, ISET.code, KP_V.gain, KI_V.gain, KP_I.gain, KI_I.gain, GAIN_BOOST.scale, INT_LIMIT.limit, SS_RATE.step, STATUS.cc_active, STATUS.ss_done]
+  regmap_fields: [VSET.code, KP_V.gain, KI_V.gain, GAIN_BOOST.scale, INT_LIMIT.limit, SS_RATE.step, STATUS.ss_done]
 requirements:
   - {id: REQ-cv_cc-01, text: "one u_valid per pair_valid within MAC_MAX; outputs change only then", limits: {max_cycles: 100, extra: 0, missing: 0}}
-  - {id: REQ-cv_cc-02, text: "bit-exact vs controller.py with the stated setup", limits: {mismatches: 0, runs: 20, updates_per_run: 2000}}
+  - {id: REQ-cv_cc-02, text: "bit-exact vs controller.py with its CC loop disabled as stated", limits: {mismatches: 0, runs: 20, updates_per_run: 2000}}
   - {id: REQ-cv_cc-03, text: "anti-windup: leaves saturation within 2 updates after error reverses", limits: {max_updates: 2}}
-  - {id: REQ-cv_cc-04, text: "bumpless: no u step at crossover with KP=0", limits: {max_step_lsb: 0}}
   - {id: REQ-cv_cc-05, text: "soft start: ss_done at update ceil(V/R); step <= SS_RATE", limits: {tolerance_updates: 0}}
   - {id: REQ-cv_cc-06, text: "GAIN_BOOST shifts apply in boost only", limits: {errors: 0}}
-  - {id: REQ-cv_cc-07, text: "run low resets outputs, vref and integrators", limits: {max_violations: 0}}
+  - {id: REQ-cv_cc-07, text: "run low resets outputs, vref and the integrator", limits: {max_violations: 0}}
+removed_requirements: [REQ-cv_cc-04]
 out_of_scope:
+  - Constant current (firmware), digital OCP (protect)
   - u to duty mapping, mode decision (mode_fsm)
   - Open-loop duty
   - VSET clamp (regfile), limit checks (protect)

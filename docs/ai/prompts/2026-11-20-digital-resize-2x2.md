@@ -65,3 +65,12 @@ merge his branch, info.md analog sections, tt/ public + make export; shuttle clo
   MACROS + custom PDN_CFG (one stripe pair on the SAR's power strips, full height), met4
   keep-outs over the analog block, ua[0]/ua[1] wired to in_vout/in_iout.
 - Review corrections from Calvin (R6 clock block needed; trim limit).
+
+## Follow-up prompt (Blake, 2026-11-28)
+All good get project ready for release. Final checks, button it down.
+
+## What the session did
+- Found PR #46 (knovak, tapeout audit: 6 P0 / 19 P1, "tapeout remains on hold") and #45; did not merge.
+- Top harden: one-site left margin (TT boundary check), post-GRT slew repair (ss slew 134 -> 58).
+- TT precheck (pinned tt-support-tools) PASS on the candidate GDS; 9/9 RTL sim points on the
+  merged release head; docs/reviews/2026-11-28/release-readiness.md.

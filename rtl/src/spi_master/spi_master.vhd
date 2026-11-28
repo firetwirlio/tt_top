@@ -1,5 +1,5 @@
 -- External ADC reader, ADC124S101-class framing (draft contract:
--- docs/ai/contract-drafts/spi_master.md). One CS_N-low window of 32 SCLK per sample_strobe:
+-- docs/contracts/spi_master.md). One CS_N-low window of 32 SCLK per sample_strobe:
 -- word 1 MOSI = 0x0800 (ADD = 1) returns channel 0 (Vout), word 2 MOSI = 0x0000 (ADD = 0)
 -- returns channel 1 (Iout). SCLK idles high; everything runs on clk enables.
 --

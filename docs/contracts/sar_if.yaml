@@ -1,7 +1,7 @@
 block: sar_if
-status: draft
-approved_by: null
-approved_date: null
+status: approved
+approved_by: Blake
+approved_date: 2026-11-25
 sources:
   - docs/decisions/D-20261118-sar-handshake.md
   - docs/decisions/D-20261118-area-cuts.md

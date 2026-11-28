@@ -105,6 +105,27 @@ class ExportTest(unittest.TestCase):
             self.assertIn(f"module {TOP} (", (self.public / "src/project.v").read_text())
             self.assertTrue((self.public / "info.yaml").read_text().startswith("# owner comment"))
 
+    def test_full_precheck_only_stages_even_with_publish_requested(self):
+        self.passing_receipts()
+        self.run_export()
+        shutil.copy(self.stage / "info.yaml", self.public / "info.yaml")
+        points = yaml.safe_load((ROOT / "verif/simpoints.yaml").read_text())["simpoints"]
+        command = next(p["command"] for p in points if p["id"] == "layout.precheck.top")
+        # Exercise the real make/export recipe. Stand in only for the external precheck.
+        fake_docker = self.root / "docker"
+        fake_docker.write_text("#!/bin/sh\necho 'fixture precheck failed' >&2\nexit 73\n")
+        fake_docker.chmod(0o755)
+        for flags in ("", "-- EXPORT_TO_TT=1"):
+            with self.subTest(makeflags=flags):
+                env = dict(os.environ, EXPORT_TO_TT="1", MAKEFLAGS=flags, USE_CONTAINER="1",
+                           PYTHON=sys.executable, PATH=f"{self.root}:{os.environ['PATH']}")
+                run = subprocess.run(command, shell=True, cwd=self.root, env=env,
+                                     text=True, capture_output=True)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn("fixture precheck failed", run.stderr)
+                self.assertTrue((self.stage / f"gds/{TOP}.gds").is_file())
+                self.assertFalse((self.public / "gds").exists())
+
     def test_refuse_unverified_harden_even_with_approved_metadata(self):
         self.passing_receipts()
         self.run_export()
